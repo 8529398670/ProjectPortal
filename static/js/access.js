@@ -51,7 +51,7 @@ const Access = {
     const via = I18n.get( "access.via_" + row.via );
     const name = row.remote_name ? I18n.get( "access.as_name" ).replace( "{name}" , () => row.remote_name ) : "";
     return Dom.el( "div" , { children: [
-      Dom.badge( via , row.via === "own_key" ? "info" : "success" ),
+      Dom.badge( via , row.via === "own_key" || row.via === "owner" ? "info" : "success" ),
       name ? Dom.el( "div" , { class: "small text-body-secondary" , text: name } ) : null,
     ].filter( Boolean ) } );
   },
@@ -252,7 +252,7 @@ const Access = {
   // asked when the portal has an account there it could act on. Answers
   // "keep", "disable", "revoke", or null for Cancel.
   async onProjectChoice( row , title ) {
-    if ( !row.member || !row.remote_user_id || row.via === "own_key" ) {
+    if ( !row.member || !row.remote_user_id || row.via === "own_key" || row.via === "owner" ) {
       return ( await Dom.confirm( title ) ) ? "keep" : null;
     }
     const saved = await Dom.form( {

@@ -26,6 +26,8 @@ const (
 	CapErrorCodes      = "error_codes"
 	CapKeyRotation     = "key_rotation"
 	CapAdminSessions   = "admin_sessions"
+	// The owner let the portal's service account sign them in.
+	CapOwnerSignIn = "owner_sign_in"
 )
 
 // Has is whether capabilities lists capability.

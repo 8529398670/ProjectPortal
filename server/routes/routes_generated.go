@@ -1068,7 +1068,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.getPortal , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireOwner )
 	apidoc.Mount( app , "POST" , "/api/owner/portal/connect" , apidoc.Op{
 		Summary: "Connect ProjectPortal",
-		Description: "Makes the service account named name (ProjectPortal when left out) if there is none, and one admin key for it, lasting days (1-365), that may make keys for other accounts and never makes sign-in links. Answers with the key and its credential, shown only now: paste it into ProjectPortal as this app's admin key.",
+		Description: "Makes the service account named name (ProjectPortal when left out) if there is none, and one admin key for it, lasting days (1-365), that may make keys for other accounts and never makes sign-in links for other admins. owner_sign_in true also lets it sign you, the owner, in. Answers with the key and its credential, shown only now: paste it into ProjectPortal as this app's admin key.",
 		Tag: "Owner",
 		Access: apidoc.SessionOnly,
 		Role: apidoc.Owner,
@@ -1085,6 +1085,15 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Feature: "api_keys",
 		Errors: []int{ 400 , 403 , 404 },
 	} , handlers.disconnectPortal , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireOwner )
+	apidoc.Mount( app , "POST" , "/api/owner/portal/owner-sign-in" , apidoc.Op{
+		Summary: "Let ProjectPortal sign you in",
+		Description: "on true lets the service account user_id make one-time, 15-minute login links for you, the owner, so Join and Open in ProjectPortal sign you in as yourself. on false stops it. Links it already made still work until used or expired; Disconnect voids them.",
+		Tag: "Owner",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Feature: "api_keys",
+		Errors: []int{ 400 , 403 , 404 },
+	} , handlers.setPortalOwnerSignIn , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireOwner )
 	apidoc.Mount( app , "GET" , "/api/owner/settings" , apidoc.Op{
 		Summary: "config.yaml, as a form",
 		Tag: "Owner",
@@ -1109,6 +1118,16 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Feature: "passwords",
 		Errors: []int{ 400 , 403 , 404 },
 	} , handlers.setPasswordAccess , handlers.featureGuards()[ "passwords" ] , handlers.Guard.RequireOwner )
+	apidoc.Mount( app , "POST" , "/api/portal/owner-login-link" , apidoc.Op{
+		Summary: "A login link for the owner, for ProjectPortal",
+		Description: "Only a service account's key, and only once the owner switched on \"Sign me in from ProjectPortal\" for that account (403 otherwise). Answers a login link for the owner that works once, for 15 minutes, and user_id, the owner's id here. Two-factor sign-in still asks for a code.",
+		Tag: "Owner",
+		Access: apidoc.KeyOnly,
+		Role: apidoc.Admin,
+		Feature: "api_keys",
+		MCPHTTP: "ProjectPortal's own call: a way in as the owner is never an agent's tool.",
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.portalOwnerLoginLink , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAPIKey , handlers.Guard.RequireAdmin )
 	apidoc.Mount( app , "GET" , "/api/projects" , apidoc.Op{
 		Summary: "Your projects",
 		Description: "Every project you may use, a page at a time: the ones you are on first (favorites first), then the ones you could join. member says which.",
@@ -1123,7 +1142,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.favoriteProject , handlers.Guard.RequireLogin )
 	apidoc.Mount( app , "POST" , "/api/projects/{project_id}/join" , apidoc.Op{
 		Summary: "Join a project",
-		Description: "Make yourself an account on a project you may use, named as you are here, and get a login link for it. An API key needs Sign-in links switched on for it (403 otherwise). 409 when you are already on it or it is not set up yet; 424 when the project refused or did not answer, with what it said.",
+		Description: "Make yourself an account on a project you may use, named as you are here, and get a login link for it. The portal's owner is signed in as the project's owner instead (409 with owner_key_needed true when the project cannot do that yet: attach your own key). An API key needs Sign-in links switched on for it (403 otherwise). 409 when you are already on it or it is not set up yet; 424 when the project refused or did not answer, with what it said.",
 		Tag: "Projects",
 		Errors: []int{ 400 , 401 , 403 , 404 , 409 , 424 },
 	} , handlers.joinProject , handlers.Guard.RequireLogin )
@@ -1135,7 +1154,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.leaveProject , handlers.Guard.RequireLogin )
 	apidoc.Mount( app , "POST" , "/api/projects/{project_id}/open" , apidoc.Op{
 		Summary: "Sign in to a project",
-		Description: "A fresh login link for your account on a project you are on: with your own key when you attached one, otherwise made by the portal's admin key there. An API key needs Sign-in links switched on for it (403 otherwise). 409 when you are not on it yet (join it), 424 when the project refused, with what it said.",
+		Description: "A fresh login link for your account on a project you are on: with your own key when you attached one, otherwise made by the portal's admin key there; the portal's owner is signed in as the project's owner (409 with owner_key_needed true when it cannot be yet). An API key needs Sign-in links switched on for it (403 otherwise). 409 when you are not on it yet (join it), 424 when the project refused, with what it said.",
 		Tag: "Projects",
 		Errors: []int{ 400 , 401 , 403 , 404 , 409 , 424 },
 	} , handlers.openProject , handlers.Guard.RequireLogin )
@@ -1686,7 +1705,7 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 	server.Register( mcp.ForRoute( "POST /api/projects/{project_id}/join" , handlers.joinProject , mcp.Tool{
 		Name: "join_project",
 		Title: "Join a project",
-		Description: "Make yourself an account on a project you may use, named as you are here, and get a login link for it. An API key needs Sign-in links switched on for it (403 otherwise). 409 when you are already on it or it is not set up yet; 424 when the project refused or did not answer, with what it said. Only works if this key was allowed to make sign-in links, on the API keys card. Answers login_url: give it to the person to open (it works once, for 15 minutes).",
+		Description: "Make yourself an account on a project you may use, named as you are here, and get a login link for it. The portal's owner is signed in as the project's owner instead (409 with owner_key_needed true when the project cannot do that yet: attach your own key). An API key needs Sign-in links switched on for it (403 otherwise). 409 when you are already on it or it is not set up yet; 424 when the project refused or did not answer, with what it said. Only works if this key was allowed to make sign-in links, on the API keys card. Answers login_url: give it to the person to open (it works once, for 15 minutes).",
 	} , nil ) )
 	server.Register( mcp.ForRoute( "POST /api/account/sessions/{session_id}/label" , handlers.labelMySession , mcp.Tool{
 		Name: "label_my_session",
@@ -1720,7 +1739,7 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 	server.Register( mcp.ForRoute( "POST /api/projects/{project_id}/open" , handlers.openProject , mcp.Tool{
 		Name: "open_project",
 		Title: "Sign in to a project",
-		Description: "A fresh login link for your account on a project you are on: with your own key when you attached one, otherwise made by the portal's admin key there. An API key needs Sign-in links switched on for it (403 otherwise). 409 when you are not on it yet (join it), 424 when the project refused, with what it said. Only works if this key was allowed to make sign-in links, on the API keys card. Answers login_url: give it to the person to open (it works once, for 15 minutes).",
+		Description: "A fresh login link for your account on a project you are on: with your own key when you attached one, otherwise made by the portal's admin key there; the portal's owner is signed in as the project's owner (409 with owner_key_needed true when it cannot be yet). An API key needs Sign-in links switched on for it (403 otherwise). 409 when you are not on it yet (join it), 424 when the project refused, with what it said. Only works if this key was allowed to make sign-in links, on the API keys card. Answers login_url: give it to the person to open (it works once, for 15 minutes).",
 	} , nil ) )
 	server.Register( mcp.ForRoute( "POST /api/projects/{project_id}/own-key/remove" , handlers.removeOwnKey , mcp.Tool{
 		Name: "remove_own_project_key",

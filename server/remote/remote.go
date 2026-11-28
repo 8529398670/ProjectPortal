@@ -356,6 +356,16 @@ func OwnLoginLink( ctx context.Context , base_url string , key string ) ( link *
 	return
 }
 
+// OwnerLoginLink is a one-time link for the project's owner, made with the
+// portal's service account key (capability owner_sign_in). The project
+// refuses (403) until its owner switched that on for the account.
+func OwnerLoginLink( ctx context.Context , base_url string , key string ) ( link *Link , err error ) {
+	reply := &loginLink{}
+	if err = call( ctx , base_url , key , http.MethodPost , "/api/portal/owner-login-link" , map[string]any{} , reply ); err != nil { return }
+	link , err = toLink( base_url , reply )
+	return
+}
+
 // ListUsers is one page of the project's accounts, searched by q.
 func ListUsers( ctx context.Context , base_url string , admin_key string , q string , offset int ) ( users []User , next *int , total int , err error ) {
 	query := net_url.Values{}

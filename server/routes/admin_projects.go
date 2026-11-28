@@ -48,7 +48,7 @@ type catalogRow struct {
 	CreatedAt       time.Time  `json:"created_at"`
 	Version         string     `json:"version" jsonschema_description:"The app's version, from its last check."`
 	Contract        int        `json:"contract" jsonschema_description:"Which portal contract it speaks: 2 lets Manage project do everything its capabilities list; 0 is older."`
-	Capabilities    []string   `json:"capabilities" jsonschema_description:"What Manage project may do there: viewer_role, account_expiry, key_minting, invite_links, key_sign_in, and on contract 3 service_accounts, key_grants, error_codes, key_rotation, admin_sessions."`
+	Capabilities    []string   `json:"capabilities" jsonschema_description:"What Manage project may do there: viewer_role, account_expiry, key_minting, invite_links, key_sign_in, and on contract 3 service_accounts, key_grants, error_codes, key_rotation, admin_sessions, owner_sign_in."`
 	Key             catalogKey `json:"key" jsonschema_description:"Who the portal's admin key is there and what it may do, from the last check (contract 3)."`
 	Skill           string     `json:"skill" jsonschema_description:"The template the app came from: go-webserver or python-webserver. Empty when it does not say."`
 	SkillCommit     string     `json:"skill_commit" jsonschema_description:"The template commit the app was last built from."`

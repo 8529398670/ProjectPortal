@@ -186,7 +186,8 @@ type projectLinkReply struct {
 // @route("POST /api/projects/{project_id}/join", summary="Join a project",
 //     tag="Projects", errors=(404, 409, 424),
 //     description="Make yourself an account on a project you may use, named as you are here, and get a "
-//         "login link for it. An API key needs Sign-in links switched on for it (403 otherwise). 409 when "
+//         "login link for it. The portal's owner is signed in as the project's owner instead (409 with "
+//         "owner_key_needed true when the project cannot do that yet: attach your own key). An API key needs Sign-in links switched on for it (403 otherwise). 409 when "
 //         "you are already on it or it is not set up yet; 424 when the project refused or did not answer, "
 //         "with what it said.",
 //     mcp_note="Only works if this key was allowed to make sign-in links, on the API keys card. Answers "
@@ -217,6 +218,15 @@ func ( handlers *Handlers ) joinAs( c fiber.Ctx , project *models.Project , user
 	existing , get_err := models.GetMembership( handlers.Store , user.ID , project.ID )
 	if get_err == nil && existing.Active() {
 		err = refuse( fiber.StatusConflict , "already on this project" )
+		return
+	}
+	if handlers.isOwner( user.ID ) {
+		// The owner is the owner on every app, never an account made for them.
+		if with_link == false {
+			err = refuse( fiber.StatusConflict , "the owner joins projects themself, as each one's owner" )
+			return
+		}
+		reply , err = handlers.joinAsOwner( c , project , user , existing )
 		return
 	}
 	key , refused := handlers.adminKeyOf( project )
@@ -265,7 +275,8 @@ func keySignInRefusal( c fiber.Ctx ) ( refused *refusal ) {
 // @route("POST /api/projects/{project_id}/open", summary="Sign in to a project",
 //     tag="Projects", errors=(404, 409, 424),
 //     description="A fresh login link for your account on a project you are on: with your own key when "
-//         "you attached one, otherwise made by the portal's admin key there. An API key needs Sign-in links "
+//         "you attached one, otherwise made by the portal's admin key there; the portal's owner is signed in as "
+//         "the project's owner (409 with owner_key_needed true when it cannot be yet). An API key needs Sign-in links "
 //         "switched on for it (403 otherwise). 409 when you are not on it yet (join it), 424 when the "
 //         "project refused, with what it said.",
 //     mcp_note="Only works if this key was allowed to make sign-in links, on the API keys card. Answers "
@@ -280,6 +291,10 @@ func ( handlers *Handlers ) openProject( c fiber.Ctx , in *projectIDPath ) ( rep
 	membership , get_err := models.GetMembership( handlers.Store , user.ID , project.ID )
 	if get_err != nil || membership.Active() == false {
 		err = refuse( fiber.StatusConflict , "you are not on this project yet: join it first" )
+		return
+	}
+	if membership.PersonalKey == "" && handlers.isOwner( user.ID ) {
+		reply , err = handlers.openAsOwner( c , project , user , membership )
 		return
 	}
 	ctx , cancel := remoteContext()
@@ -517,5 +532,87 @@ func ( handlers *Handlers ) restoreMembership( c fiber.Ctx , in *projectIDPath )
 	if _ , refused := handlers.visibleProject( c , in.ProjectID ); refused != nil { return nil , refused }
 	membership , cause := models.UndoLeave( handlers.Store , security.UserFrom( c ).ID , in.ProjectID )
 	reply , err = handlers.membershipChanged( in.ProjectID , membership , cause )
+	return
+}
+
+// isOwner is whether user_id is this portal's owner.
+func ( handlers *Handlers ) isOwner( user_id uint64 ) ( result bool ) {
+	owner_id , err := models.OwnerID( handlers.Store )
+	result = err == nil && owner_id != 0 && owner_id == user_id
+	return
+}
+
+// ownerKeyNeeded is the answer when a project has no way to sign the
+// portal's owner in as its owner: the page then asks for the owner's own key
+// there. why is the project's own words, when it gave any.
+func ownerKeyNeeded( project *models.Project , why string ) ( refused *refusal ) {
+	message := project.Name + " cannot sign you in as its owner from here yet. Paste an API key of yours from " +
+		project.Name + " (with Sign-in links switched on), or update " + project.Name +
+		" and switch on \"Sign me in from ProjectPortal\" on its API keys screen."
+	if why != "" { message += " (" + why + ")" }
+	refused = refuse( fiber.StatusConflict , message , fiber.Map{ "owner_key_needed": true } )
+	return
+}
+
+// ownerLink is a one-time link that signs the portal's owner in as the
+// project's owner through the portal's own key: the project's owner_sign_in,
+// or the key itself when it is the owner's (one from before Connect).
+// Without either it is ownerKeyNeeded, never an account made for them.
+func ( handlers *Handlers ) ownerLink( project *models.Project ) ( link *remote.Link , refused error ) {
+	key , refused := handlers.adminKeyOf( project )
+	if refused != nil { return }
+	ctx , cancel := remoteContext()
+	defer cancel()
+	var remote_err error
+	switch {
+	case remote.Has( project.Capabilities , remote.CapOwnerSignIn ):
+		link , remote_err = remote.OwnerLoginLink( ctx , project.BaseURL , key )
+	case project.KeyFacts.Owner:
+		link , remote_err = remote.OwnLoginLink( ctx , project.BaseURL , key )
+		if link != nil { link.RemoteUserID = project.KeyFacts.AccountID }
+	default:
+		return nil , ownerKeyNeeded( project , "" )
+	}
+	var said *remote.Error
+	if errors.As( remote_err , &said ) && said.Unauthorized() == false && said.Status >= 400 && said.Status < 500 {
+		// Switched off there, or the key may not: the owner's own key still gets in.
+		return nil , ownerKeyNeeded( project , said.Message )
+	}
+	if remote_err != nil { return nil , handlers.remoteRefusal( project , remote_err , true ) }
+	return
+}
+
+// joinAsOwner is Join for the portal's owner: on as the project's owner. A
+// membership they left earlier is put back, pointed at the owner.
+func ( handlers *Handlers ) joinAsOwner( c fiber.Ctx , project *models.Project , user *models.User , existing *models.Membership ) ( reply *projectLinkReply , err error ) {
+	link , refused := handlers.ownerLink( project )
+	if refused != nil { return nil , refused }
+	membership := models.Membership{ UserID: user.ID , ProjectID: project.ID }
+	if existing != nil { membership = *existing }
+	membership.LeftAt , membership.Via , membership.RemoteExpiresAt = nil , models.ViaOwner , nil
+	membership.RemoteUserID , membership.RemoteName , membership.RemoteRole = link.RemoteUserID , user.DisplayName , remoteRoleAdmin
+	if _ , err = models.AddMembership( handlers.Store , membership , true ); err != nil { return }
+	_ = models.MarkOpened( handlers.Store , user.ID , project.ID )
+	handlers.audit( c , logs.KindAdmin , "project joined as its owner" , fiber.Map{ "project_id": project.ID , "user_id": user.ID , "remote_user_id": link.RemoteUserID } )
+	reply = &projectLinkReply{ ProjectID: project.ID , LoginURL: link.URL }
+	return
+}
+
+// openAsOwner is Open for the portal's owner with no key of their own there:
+// signed in as the project's owner. A membership from before (an account the
+// portal made for them) moves onto the owner; that account stays on the
+// project, unused, for an admin there to remove.
+func ( handlers *Handlers ) openAsOwner( c fiber.Ctx , project *models.Project , user *models.User , membership *models.Membership ) ( reply *projectLinkReply , err error ) {
+	link , refused := handlers.ownerLink( project )
+	if refused != nil { return nil , refused }
+	if membership.Via != models.ViaOwner || membership.RemoteUserID != link.RemoteUserID {
+		moved := *membership
+		moved.Via , moved.RemoteUserID , moved.RemoteName , moved.RemoteRole , moved.RemoteExpiresAt = models.ViaOwner , link.RemoteUserID , user.DisplayName , remoteRoleAdmin , nil
+		if _ , err = models.AddMembership( handlers.Store , moved , true ); err != nil { return }
+		handlers.audit( c , logs.KindAdmin , "project moved onto its owner" , fiber.Map{ "project_id": project.ID , "from_remote_user_id": membership.RemoteUserID , "remote_user_id": link.RemoteUserID } )
+	}
+	_ = models.MarkOpened( handlers.Store , user.ID , project.ID )
+	handlers.audit( c , logs.KindAuth , "project sign-in link made" , fiber.Map{ "project_id": project.ID , "as_owner": true } )
+	reply = &projectLinkReply{ ProjectID: project.ID , LoginURL: link.URL }
 	return
 }

@@ -24,10 +24,39 @@ Every project in the catalog must serve these (see `server/remote/remote.go`):
 | `POST /api/admin/users/{id}/reissue-login` | Open: a fresh login link | admin |
 | `GET  /api/admin/users` | matching portal people to existing accounts | admin |
 | `POST /api/account/login-link` | Open with someone's own key | own key, with Sign-in links on |
+| `POST /api/portal/owner-login-link` | Join/Open for the portal's owner, as the app's owner (`owner_sign_in`) | admin (service account, owner opted in) |
 
 If an app falls out of sync (Check now shows a refused key, or Join/Open answers
 424, which the portal used to send as 502), check it against this table first. The usual fix is the `webserver-upgrade`
 skill run in that app.
+
+### 2026-11-28, plan to paste: `owner_sign_in`, the portal's owner is each app's owner
+Join and Open no longer make the portal's owner a "user" account of their own
+on each app. They sign the owner in as that app's owner. The portal calls
+`POST /api/portal/owner-login-link` with its service account key, and only
+on apps whose `/api/me` lists `owner_sign_in`. The app answers a one-time,
+15-minute login link for its owner, and `user_id`. The app refuses (403) until
+its owner switches on **Sign me in from ProjectPortal** on the ProjectPortal
+card (API keys screen), or ticks it when connecting (it's ticked by default).
+That switch is `POST /api/owner/portal/owner-sign-in {user_id, on}`.
+
+Until an app has it, Join/Open answers 409 `owner_key_needed`, and the portal
+asks the owner to paste an API key of theirs from that app (with Sign-in links
+on), as "Use my own key" always did. It never makes a stray account. The
+first Open on an app the owner had already joined moves the portal's record
+onto the owner. The old account stays on the app, unused: delete it there.
+
+The route and capability are in both webserver skills (Portal contract,
+`api_keys` feature). Paste this into a session in each catalog app:
+
+> Run the webserver-upgrade skill to bring in the `owner_sign_in` portal-contract
+> capability (`POST /api/portal/owner-login-link`,
+> `POST /api/owner/portal/owner-sign-in`, the "Sign me in from ProjectPortal"
+> switch on the ProjectPortal card). Then run the tests and
+> `scripts/contract_check.sh` against the local app.
+
+After deploying, switch it on in each app, then Check now in the portal's
+Catalog so it picks up the capability.
 
 ### 2026-11-26, plan to paste: `user_theme`, one theme in every app
 The portal now sends the theme someone uses (Appearance → "Use my theme in all

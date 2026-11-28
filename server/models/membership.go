@@ -49,6 +49,7 @@ const (
 	ViaJoined  = "joined"  // the portal made the account
 	ViaLinked  = "linked"  // an admin matched an account the project already had
 	ViaOwnKey  = "own_key" // the person attached their own key
+	ViaOwner   = "owner"   // the portal's owner, signed in as the app's owner (owner_sign_in)
 
 	maxTags      = 10
 	maxTagLength = 30

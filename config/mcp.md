@@ -1393,7 +1393,7 @@ favorite true keeps the project at the top of your list.
 
 ## join_project
 
-Make yourself an account on a project you may use, named as you are here, and get a login link for it. An API key needs Sign-in links switched on for it (403 otherwise). 409 when you are already on it or it is not set up yet; 424 when the project refused or did not answer, with what it said. Only works if this key was allowed to make sign-in links, on the API keys card. Answers login_url: give it to the person to open (it works once, for 15 minutes).
+Make yourself an account on a project you may use, named as you are here, and get a login link for it. The portal's owner is signed in as the project's owner instead (409 with owner_key_needed true when the project cannot do that yet: attach your own key). An API key needs Sign-in links switched on for it (403 otherwise). 409 when you are already on it or it is not set up yet; 424 when the project refused or did not answer, with what it said. Only works if this key was allowed to make sign-in links, on the API keys card. Answers login_url: give it to the person to open (it works once, for 15 minutes).
 
 |  |  |
 |---|---|
@@ -1495,7 +1495,7 @@ People with an active account, a page at a time: id and display name. Use the id
 
 ## open_project
 
-A fresh login link for your account on a project you are on: with your own key when you attached one, otherwise made by the portal's admin key there. An API key needs Sign-in links switched on for it (403 otherwise). 409 when you are not on it yet (join it), 424 when the project refused, with what it said. Only works if this key was allowed to make sign-in links, on the API keys card. Answers login_url: give it to the person to open (it works once, for 15 minutes).
+A fresh login link for your account on a project you are on: with your own key when you attached one, otherwise made by the portal's admin key there; the portal's owner is signed in as the project's owner (409 with owner_key_needed true when it cannot be yet). An API key needs Sign-in links switched on for it (403 otherwise). 409 when you are not on it yet (join it), 424 when the project refused, with what it said. Only works if this key was allowed to make sign-in links, on the API keys card. Answers login_url: give it to the person to open (it works once, for 15 minutes).
 
 |  |  |
 |---|---|
@@ -1787,5 +1787,6 @@ Routes an API key may call that have no tool, and why.
 | [`POST /api/keys/self/rotate`](api.md#post-apikeysselfrotate) | Makes an API key's credential, which no MCP tool does. |
 | [`POST /api/logout`](api.md#post-apilogout) | Ends a browser session; a key has none to end. |
 | [`POST /api/logs/events`](api.md#post-apilogsevents) | The browser's own activity reports (track.js), not an action. |
+| [`POST /api/portal/owner-login-link`](api.md#post-apiportalowner-login-link) | ProjectPortal's own call: a way in as the owner is never an agent's tool. |
 | [`POST /api/projects/{project_id}/opened`](api.md#post-apiprojectsproject_idopened) | Only orders the person's own list as their browser opens a project; an agent opens nothing. |
 | [`POST /mcp`](api.md#post-mcp) | The MCP endpoint itself. |

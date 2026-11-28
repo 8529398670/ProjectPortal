@@ -155,7 +155,7 @@ const Projects = {
       class: "btn btn-primary btn-sm",
       attrs: { type: "button" },
       children: [ Dom.el( "i" , { class: "bi bi-plus-lg me-1" , attrs: { "aria-hidden": "true" } } ) , Dom.el( "span" , { text: I18n.get( "projects.join_button" ) } ) ],
-      on: { click: ( event ) => this.go( event , () => Api.joinProject( project.id ) , event.ctrlKey || event.metaKey || event.shiftKey ) },
+      on: { click: ( event ) => this.go( event , () => Api.joinProject( project.id ) , event.ctrlKey || event.metaKey || event.shiftKey , project ) },
     } );
     if ( !project.ready ) {
       join.classList.add( "disabled" );
@@ -205,7 +205,7 @@ const Projects = {
       class: "btn btn-outline-primary btn-sm",
       attrs: { type: "button" , title: I18n.get( "projects.sign_in_hint" ) },
       children: [ Dom.el( "i" , { class: "bi bi-box-arrow-in-right me-1" , attrs: { "aria-hidden": "true" } } ) , Dom.el( "span" , { text: I18n.get( "projects.sign_in_button" ) } ) ],
-      on: { click: ( event ) => this.go( event , () => Api.openProject( project.id ) , true ) },
+      on: { click: ( event ) => this.go( event , () => Api.openProject( project.id ) , true , project ) },
     } );
     const starLabel = I18n.get( project.favorite ? "projects.unstar" : "projects.star" );
     const star = Dom.el( "button" , {
@@ -250,7 +250,7 @@ const Projects = {
   // Asks for a link and opens it in a new tab, so the portal stays where it
   // is. The tab has to be opened now, before the await, or the browser takes
   // it for a popup. Join (newTab false) still goes there in this tab.
-  async go( event , ask , newTab ) {
+  async go( event , ask , newTab , project ) {
     const tab = newTab ? window.open( "about:blank" , "_blank" ) : null;
     if ( newTab && tab ) window.focus();
     try {
@@ -264,9 +264,17 @@ const Projects = {
       }
     } catch ( error ) {
       if ( tab ) tab.close();
-      App.showError( error.message );
+      if ( this.ownerKeyNeeded( error ) ) await this.onOwnKey( project , error.message );
+      else App.showError( error.message );
       await this.refresh();
     }
+  },
+
+  // The portal's owner joins and opens every project as its owner. A project
+  // that cannot sign them in that way yet answers owner_key_needed, and the
+  // page asks for the owner's own key there instead.
+  ownerKeyNeeded( error ) {
+    return Boolean( error && error.payload && error.payload.owner_key_needed );
   },
 
   // The same fresh link Open makes, put on the clipboard instead of opened:
@@ -290,7 +298,8 @@ const Projects = {
     try {
       url = await asked;
     } catch ( error ) {
-      App.showError( error.message );
+      if ( this.ownerKeyNeeded( error ) ) await this.onOwnKey( project , error.message );
+      else App.showError( error.message );
       await this.refresh();
       return;
     }
@@ -368,12 +377,13 @@ const Projects = {
   // Your own key on that project: the way in for an account the portal's key
   // cannot make links for (the project's owner, its admins), or one you had
   // before the portal. The key is sent once and never shown again.
-  async onOwnKey( project ) {
+  // why, when given, is why the portal asked (owner_key_needed).
+  async onOwnKey( project , why ) {
     const saved = await Dom.form( {
       title: I18n.get( "projects.own_key_heading" ).replace( "{name}" , () => project.name ),
       fields: [ {
         name: "key" , type: "password" , required: true , maxLength: 400 ,
-        label: I18n.get( "projects.own_key_label" ) , help: I18n.get( "projects.own_key_help" ),
+        label: I18n.get( "projects.own_key_label" ) , help: why || I18n.get( "projects.own_key_help" ),
       } ],
       save: ( values ) => Api.setOwnProjectKey( project.id , values.key ),
     } );
