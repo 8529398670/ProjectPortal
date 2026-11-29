@@ -47,7 +47,10 @@ Skills `917bdb0 -> 608cadf`. For each one, back up the database, run its
 
 ## After deploying
 
-- [ ] ZoteroWebDAV, VocabTrainer, Rook and PaperReference have no invite links,
-  so the Manage project tab will still show "Can't do from here: invite links"
-  for them. That is expected.
+- [ ] Invite links added (2026-11-28, not yet committed or deployed) so Manage
+  project shows "everything": ZoteroWebDAV, PaperReference, PDFTools and Backroad
+  Route Finder took the template's `invite_links` (add-feature); Rook and
+  VocabTrainer had their own join links, so they got a thin
+  `/api/admin/invite-links` adapter over those instead. For each: back up the
+  database, run `gitPushUpdate.sh`, then Check now in the portal.
 - [ ] Check each upgraded app on the portal's Manage project tab.
