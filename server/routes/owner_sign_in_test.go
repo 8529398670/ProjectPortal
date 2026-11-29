@@ -98,7 +98,7 @@ func TestTheOwnerJoinsAsTheAppsOwner( t *testing.T ) {
 	if app.called( "POST /api/admin/users/1/reissue-login" ) { t.Fatal( "open reissued through the admin route" ) }
 }
 
-func TestTheOwnerIsAskedForTheirKeyWhenTheAppCannot( t *testing.T ) {
+func TestTheOwnerIsToldToSwitchItOnWhenTheAppCannot( t *testing.T ) {
 	fixture := newAuthFixture( t )
 	owner := fixture.signIn( t , fixture.owner.ID )
 
@@ -107,7 +107,7 @@ func TestTheOwnerIsAskedForTheirKeyWhenTheAppCannot( t *testing.T ) {
 	off := newOwnerApp( t , false )
 	for _ , project := range []*models.Project{ ownerProject( t , fixture , old , false ) , ownerProject( t , fixture , off , true ) } {
 		status , reply := send( t , owner , "/api/projects/" + idText( project.ID ) + "/join" , fiber.Map{} )
-		if status != fiber.StatusConflict || reply[ "owner_key_needed" ] != true { t.Fatalf( "join: %d %v" , status , reply ) }
+		if status != fiber.StatusConflict || strings.Contains( jsonText( reply ) , "Sign me in from ProjectPortal" ) == false { t.Fatalf( "join: %d %v" , status , reply ) }
 		if _ , err := models.GetMembership( fixture.store , fixture.owner.ID , project.ID ); err == nil { t.Fatal( "a membership was kept" ) }
 	}
 	if old.called( "POST /api/admin/users" ) || off.called( "POST /api/admin/users" ) { t.Fatal( "an account was made for the owner" ) }

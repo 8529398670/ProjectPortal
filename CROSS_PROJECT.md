@@ -40,9 +40,8 @@ its owner switches on **Sign me in from ProjectPortal** on the ProjectPortal
 card (API keys screen), or ticks it when connecting (it's ticked by default).
 That switch is `POST /api/owner/portal/owner-sign-in {user_id, on}`.
 
-Until an app has it, Join/Open answers 409 `owner_key_needed`, and the portal
-asks the owner to paste an API key of theirs from that app (with Sign-in links
-on), as "Use my own key" always did. It never makes a stray account. The
+Until an app has it, Join/Open for the owner answers 409, saying to update
+the app and switch the setting on. It never makes a stray account. The
 first Open on an app the owner had already joined moves the portal's record
 onto the owner. The old account stays on the app, unused: delete it there.
 

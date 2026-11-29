@@ -4372,7 +4372,7 @@ favorite true keeps the project at the top of your list.
 
 Join a project
 
-Make yourself an account on a project you may use, named as you are here, and get a login link for it. The portal's owner is signed in as the project's owner instead (409 with owner_key_needed true when the project cannot do that yet: attach your own key). An API key needs Sign-in links switched on for it (403 otherwise). 409 when you are already on it or it is not set up yet; 424 when the project refused or did not answer, with what it said.
+Make yourself an account on a project you may use, named as you are here, and get a login link for it. The portal's owner is signed in as the project's owner instead (409 when the project cannot do that yet). An API key needs Sign-in links switched on for it (403 otherwise). 409 when you are already on it or it is not set up yet; 424 when the project refused or did not answer, with what it said.
 
 |  |  |
 |---|---|
@@ -4433,7 +4433,7 @@ Take a project off your list. Your account on the project stays as it is; joinin
 
 Sign in to a project
 
-A fresh login link for your account on a project you are on: with your own key when you attached one, otherwise made by the portal's admin key there; the portal's owner is signed in as the project's owner (409 with owner_key_needed true when it cannot be yet). An API key needs Sign-in links switched on for it (403 otherwise). 409 when you are not on it yet (join it), 424 when the project refused, with what it said.
+A fresh login link for your account on a project you are on: with your own key when you attached one, otherwise made by the portal's admin key there; the portal's owner is signed in as the project's owner (409 when it cannot be yet). An API key needs Sign-in links switched on for it (403 otherwise). 409 when you are not on it yet (join it), 424 when the project refused, with what it said.
 
 |  |  |
 |---|---|

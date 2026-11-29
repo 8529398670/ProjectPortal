@@ -186,8 +186,8 @@ type projectLinkReply struct {
 // @route("POST /api/projects/{project_id}/join", summary="Join a project",
 //     tag="Projects", errors=(404, 409, 424),
 //     description="Make yourself an account on a project you may use, named as you are here, and get a "
-//         "login link for it. The portal's owner is signed in as the project's owner instead (409 with "
-//         "owner_key_needed true when the project cannot do that yet: attach your own key). An API key needs Sign-in links switched on for it (403 otherwise). 409 when "
+//         "login link for it. The portal's owner is signed in as the project's owner instead (409 when "
+//         "the project cannot do that yet). An API key needs Sign-in links switched on for it (403 otherwise). 409 when "
 //         "you are already on it or it is not set up yet; 424 when the project refused or did not answer, "
 //         "with what it said.",
 //     mcp_note="Only works if this key was allowed to make sign-in links, on the API keys card. Answers "
@@ -276,7 +276,7 @@ func keySignInRefusal( c fiber.Ctx ) ( refused *refusal ) {
 //     tag="Projects", errors=(404, 409, 424),
 //     description="A fresh login link for your account on a project you are on: with your own key when "
 //         "you attached one, otherwise made by the portal's admin key there; the portal's owner is signed in as "
-//         "the project's owner (409 with owner_key_needed true when it cannot be yet). An API key needs Sign-in links "
+//         "the project's owner (409 when it cannot be yet). An API key needs Sign-in links "
 //         "switched on for it (403 otherwise). 409 when you are not on it yet (join it), 424 when the "
 //         "project refused, with what it said.",
 //     mcp_note="Only works if this key was allowed to make sign-in links, on the API keys card. Answers "
@@ -542,22 +542,20 @@ func ( handlers *Handlers ) isOwner( user_id uint64 ) ( result bool ) {
 	return
 }
 
-// ownerKeyNeeded is the answer when a project has no way to sign the
-// portal's owner in as its owner: the page then asks for the owner's own key
-// there. why is the project's own words, when it gave any.
-func ownerKeyNeeded( project *models.Project , why string ) ( refused *refusal ) {
-	message := project.Name + " cannot sign you in as its owner from here yet. Paste an API key of yours from " +
-		project.Name + " (with Sign-in links switched on), or update " + project.Name +
-		" and switch on \"Sign me in from ProjectPortal\" on its API keys screen."
+// ownerSignInOff is the answer when a project cannot sign the portal's
+// owner in as its owner yet. why is the project's own words, when it gave any.
+func ownerSignInOff( project *models.Project , why string ) ( refused *refusal ) {
+	message := project.Name + " cannot sign you in as its owner from here yet. Update " + project.Name +
+		" and switch on \"Sign me in from ProjectPortal\" on its API keys screen, then Check now in the Catalog."
 	if why != "" { message += " (" + why + ")" }
-	refused = refuse( fiber.StatusConflict , message , fiber.Map{ "owner_key_needed": true } )
+	refused = refuse( fiber.StatusConflict , message )
 	return
 }
 
 // ownerLink is a one-time link that signs the portal's owner in as the
 // project's owner through the portal's own key: the project's owner_sign_in,
 // or the key itself when it is the owner's (one from before Connect).
-// Without either it is ownerKeyNeeded, never an account made for them.
+// Without either it is ownerSignInOff, never an account made for them.
 func ( handlers *Handlers ) ownerLink( project *models.Project ) ( link *remote.Link , refused error ) {
 	key , refused := handlers.adminKeyOf( project )
 	if refused != nil { return }
@@ -571,12 +569,12 @@ func ( handlers *Handlers ) ownerLink( project *models.Project ) ( link *remote.
 		link , remote_err = remote.OwnLoginLink( ctx , project.BaseURL , key )
 		if link != nil { link.RemoteUserID = project.KeyFacts.AccountID }
 	default:
-		return nil , ownerKeyNeeded( project , "" )
+		return nil , ownerSignInOff( project , "" )
 	}
 	var said *remote.Error
 	if errors.As( remote_err , &said ) && said.Unauthorized() == false && said.Status >= 400 && said.Status < 500 {
-		// Switched off there, or the key may not: the owner's own key still gets in.
-		return nil , ownerKeyNeeded( project , said.Message )
+		// Switched off there, or the portal's key may not.
+		return nil , ownerSignInOff( project , said.Message )
 	}
 	if remote_err != nil { return nil , handlers.remoteRefusal( project , remote_err , true ) }
 	return
