@@ -1,15 +1,22 @@
-// A project's icon, picked from a short grid instead of typed: nobody knows
+// A project's icon, picked from a scrolling grid instead of typed: nobody knows
 // Bootstrap Icons names. An icon set before the grid existed that is not in it
 // is kept as one more choice, so editing a project never changes it unasked.
 const IconPicker = {
   fallback: "kanban",
   choices: [
-    "kanban", "list-check", "clipboard-data", "journal-text", "newspaper", "book",
-    "chat-dots", "envelope", "calendar-event", "people", "briefcase", "house-door",
-    "cart3", "wallet2", "graph-up-arrow", "box-seam", "map", "airplane",
-    "camera", "film", "music-note-beamed", "palette", "controller", "cup-hot",
-    "heart-pulse", "lightbulb", "tools", "code-slash", "terminal", "database",
-    "cloud", "shield-lock", "robot", "rocket-takeoff", "globe2", "app-indicator",
+    "kanban", "list-check", "check2-square", "clipboard-check", "clipboard-data", "calendar-event", "alarm", "stopwatch", "hourglass-split", "briefcase", "building", "bullseye",
+    "diagram-3", "signpost-split", "flag", "pin-angle", "bookmark", "star", "trophy", "award", "lightbulb", "puzzle", "megaphone", "bell",
+    "journal-text", "journal-bookmark", "newspaper", "book", "mortarboard", "pencil-square", "file-earmark-text", "folder2-open", "archive", "inbox", "paperclip", "printer",
+    "people", "person-badge", "person-vcard", "chat-dots", "chat-heart", "envelope", "send", "telephone", "mic", "headphones", "broadcast", "rss",
+    "cart3", "bag", "shop", "basket", "tags", "gift", "wallet2", "cash-coin", "credit-card", "piggy-bank", "bank", "receipt",
+    "calculator", "graph-up-arrow", "bar-chart-line", "pie-chart", "speedometer2", "activity", "box-seam", "truck", "database", "table", "search", "funnel",
+    "camera", "camera-video", "film", "tv", "image", "palette", "brush", "easel", "music-note-beamed", "collection-play", "controller", "dice-5",
+    "house-door", "lamp", "key", "cup-hot", "cup-straw", "egg-fried", "cake2", "heart-pulse", "hospital", "capsule", "bandaid", "bicycle",
+    "heart", "flower1", "tree", "sun", "moon-stars", "cloud-sun", "snow", "droplet", "fire", "lightning-charge", "feather", "balloon",
+    "map", "geo-alt", "compass", "globe2", "airplane", "car-front", "train-front", "bus-front", "fuel-pump", "suitcase-lg", "umbrella", "binoculars",
+    "code-slash", "terminal", "braces", "bug", "git", "github", "cpu", "motherboard", "hdd-network", "server", "router", "wifi",
+    "cloud", "shield-lock", "lock", "fingerprint", "robot", "stars", "magic", "rocket-takeoff", "gear", "tools", "wrench-adjustable", "hammer",
+    "phone", "laptop", "display", "pc-display", "keyboard", "usb-drive", "plug", "battery-charging", "webcam", "link-45deg", "qr-code", "app-indicator",
   ],
 
   build( id , value ) {
@@ -29,11 +36,25 @@ const IconPicker = {
           children: [ Dom.el( "i" , { class: "bi bi-" + name , attrs: { "aria-hidden": "true" } } ) ] } ),
       ] } );
     } );
+    const grid = Dom.el( "div" , { class: "icon-grid d-flex flex-wrap gap-1" , children: options } );
     const element = Dom.el( "fieldset" , { children: [
       Dom.el( "legend" , { class: "form-label fs-6" , text: I18n.get( "catalog.icon_label" ) } ),
-      Dom.el( "div" , { class: "d-flex flex-wrap gap-1" , children: options } ),
+      grid,
     ] } );
+    this.reveal( grid , radios.find( ( radio ) => radio.checked ) );
     return { element , read: () => ( radios.find( ( radio ) => radio.checked ) || {} ).value || this.fallback };
+  },
+
+  // Scrolls the grid to the picked icon the first time the grid is on screen:
+  // it has no size while its dialog or screen is still hidden.
+  reveal( grid , radio ) {
+    const observer = new ResizeObserver( () => {
+      if ( !grid.clientHeight ) return;
+      const choice = radio.parentElement;
+      grid.scrollTop = choice.offsetTop - ( grid.clientHeight - choice.offsetHeight ) / 2;
+      observer.disconnect();
+    } );
+    observer.observe( grid );
   },
 };
 
