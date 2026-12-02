@@ -1464,6 +1464,10 @@
           "icon": {
             "type": "string"
           },
+          "icon_url": {
+            "description": "The project's own favicon, served by the portal (/project-icons/{project_id}), or empty when it serves none and icon shows instead.",
+            "type": "string"
+          },
           "id": {
             "type": "integer"
           },
@@ -1526,6 +1530,7 @@
           "github_url",
           "health",
           "icon",
+          "icon_url",
           "id",
           "last_opened_at",
           "listed",

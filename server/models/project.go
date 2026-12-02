@@ -46,6 +46,11 @@ type Project struct {
 	KeyStatus string     `json:"key_status,omitempty"` // ok, invalid, not_admin, missing
 	CheckNote string     `json:"check_note,omitempty"`
 	CheckedAt *time.Time `json:"checked_at,omitempty"`
+	// IconHash names the favicon the project serves, stored in
+	// BucketProjectIcons (empty: none found, so its chosen icon shows), and
+	// IconCheckedAt is when the portal last looked for one.
+	IconHash      string     `json:"icon_hash,omitempty"`
+	IconCheckedAt *time.Time `json:"icon_checked_at,omitempty"`
 	// What the app said it supports, from /api/me with the admin key at the
 	// last check that got that far (portal contract v2: 0 and none before it).
 	Version      string   `json:"version,omitempty"`
@@ -260,6 +265,8 @@ func EditProject( store *db.Store , project_id uint64 , fields ProjectFields ) (
 			moved = true
 			project.AdminKey , project.KeyStatus , project.Health , project.CheckNote , project.CheckedAt = "" , KeyMissing , "" , "" , nil
 			project.KeyFacts , project.KeyRotatedAt = KeyFacts{} , nil
+			// The next check looks for the new address's favicon.
+			project.IconHash , project.IconCheckedAt = "" , nil
 			if tx_err = clearPersonalKeysTx( tx , func( membership *Membership ) bool { return membership.ProjectID == project_id } ); tx_err != nil { return }
 		}
 		project.Name , project.Description , project.BaseURL = fields.Name , fields.Description , fields.BaseURL

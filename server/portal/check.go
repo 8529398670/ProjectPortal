@@ -45,7 +45,27 @@ func Check( store *db.Store , secret_key string , project *models.Project ) ( ch
 		key_status = project.KeyStatus
 	}
 	checked , err = models.RecordCheck( store , project.ID , health , key_status , note )
+	if err == nil && health == models.HealthUp && checked.IconDue( time.Now() ) {
+		RefreshIcon( store , checked )
+	}
 	return
+}
+
+// iconTimeout bounds looking for one project's favicon.
+const iconTimeout = 20 * time.Second
+
+// RefreshIcon looks for the favicon the project serves and keeps it, or
+// forgets the one it had when it serves none now. Not reaching the project
+// keeps what it had. It changes project in place to match what it recorded.
+func RefreshIcon( store *db.Store , project *models.Project ) {
+	ctx , cancel := context.WithTimeout( context.Background() , iconTimeout )
+	defer cancel()
+	data , content_type , err := remote.Favicon( ctx , project.BaseURL )
+	if err != nil && errors.Is( err , remote.ErrNoIcon ) == false { return }
+	if models.RecordIcon( store , project.ID , content_type , data ) != nil { return }
+	if fresh , get_err := models.GetProject( store , project.ID ); get_err == nil {
+		project.IconHash , project.IconCheckedAt = fresh.IconHash , fresh.IconCheckedAt
+	}
 }
 
 // FactsOf is what me says about the key that asked.

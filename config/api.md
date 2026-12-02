@@ -4978,6 +4978,7 @@ One of these:
 | `github_url` | string | yes |  | Where the project's code lives, or empty. |
 | `health` | string | yes |  | up, down, or empty before the first check. |
 | `icon` | string | yes |  |  |
+| `icon_url` | string | yes |  | The project's own favicon, served by the portal (/project-icons/{project_id}), or empty when it serves none and icon shows instead. |
 | `id` | integer | yes |  |  |
 | `last_opened_at` | string (date-time) or null | yes |  |  |
 | `listed` | boolean | yes |  | false only for a project hidden from everyone but admins. |

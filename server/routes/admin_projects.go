@@ -335,7 +335,10 @@ func ( handlers *Handlers ) rotateProjectKey( c fiber.Ctx , in *projectIDPath ) 
 func ( handlers *Handlers ) checkProject( c fiber.Ctx , in *projectIDPath ) ( reply *catalogReply , err error ) {
 	project , get_err := models.GetProject( handlers.Store , in.ProjectID )
 	if get_err != nil { return nil , projectFieldsRefusal( get_err ) }
+	icon_checked_at := project.IconCheckedAt
 	if project , err = portal.Check( handlers.Store , handlers.cfg().SecretKey , project ); err != nil { return }
+	// Check now also looks again for its favicon, unless the check just did.
+	if project.Health == models.HealthUp && project.IconCheckedAt == icon_checked_at { portal.RefreshIcon( handlers.Store , project ) }
 	reply , err = handlers.catalogReplyFor( project )
 	return
 }

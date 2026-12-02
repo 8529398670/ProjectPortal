@@ -37,8 +37,9 @@ func Portal( registry *Registry , store *db.Store , settings *config.Holder ) {
 		projects , projects_err := models.PurgeDeletedProjects( store )
 		orphans , orphans_err := models.PurgeOrphanMemberships( store )
 		keys_err := models.PurgeLeftKeys( store )
+		icons_err := models.PurgeOrphanIcons( store )
 		note = fmt.Sprintf( "removed %d deleted projects, %d memberships of deleted accounts" , projects , orphans )
-		err = errors.Join( projects_err , orphans_err , keys_err )
+		err = errors.Join( projects_err , orphans_err , keys_err , icons_err )
 		return
 	} )
 }

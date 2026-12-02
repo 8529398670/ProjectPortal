@@ -4,6 +4,7 @@ import (
 	context "context"
 	errors "errors"
 	sort "sort"
+	strconv "strconv"
 	strings "strings"
 	sync "sync"
 	time "time"
@@ -44,6 +45,7 @@ type projectCard struct {
 	BaseURL      string     `json:"base_url"`
 	Icon         string     `json:"icon"`
 	Color        string     `json:"color"`
+	IconURL      string     `json:"icon_url" jsonschema_description:"The project's own favicon, served by the portal (/project-icons/{project_id}), or empty when it serves none and icon shows instead."`
 	Health       string     `json:"health" jsonschema_description:"up, down, or empty before the first check."`
 	CheckedAt    *time.Time `json:"checked_at"`
 	CreatedAt    time.Time  `json:"created_at"`
@@ -73,6 +75,7 @@ func newProjectCard( secret_key string , project *models.Project , membership *m
 		Tags: []string{} , Position: project.Position , Listed: project.Listed ,
 		BoardShareURL: openShareLink( secret_key , project ) , GitHubURL: project.GitHubURL ,
 	}
+	if project.IconHash != "" { card.IconURL = projectIconURL( project ) }
 	if membership.Active() {
 		card.Member , card.Via , card.RemoteName = true , membership.Via , membership.RemoteName
 		card.OwnKey , card.Favorite , card.LastOpenedAt = membership.PersonalKey != "" , membership.Favorite , membership.LastOpenedAt
@@ -612,5 +615,31 @@ func ( handlers *Handlers ) openAsOwner( c fiber.Ctx , project *models.Project ,
 	_ = models.MarkOpened( handlers.Store , user.ID , project.ID )
 	handlers.audit( c , logs.KindAuth , "project sign-in link made" , fiber.Map{ "project_id": project.ID , "as_owner": true } )
 	reply = &projectLinkReply{ ProjectID: project.ID , LoginURL: link.URL }
+	return
+}
+
+// projectIconURL is where a tile loads the project's favicon from; the hash
+// changes with the icon, so a browser may keep each one.
+func projectIconURL( project *models.Project ) ( result string ) {
+	result = "/project-icons/" + strconv.FormatUint( project.ID , 10 ) + "?v=" + project.IconHash
+	return
+}
+
+// showProjectIcon is a project's own favicon, as the portal last fetched it,
+// for anyone who may see the project. Not part of the API: it answers an
+// image, not JSON. 404 when the project serves none.
+func ( handlers *Handlers ) showProjectIcon( c fiber.Ctx ) ( err error ) {
+	project_id , parse_err := strconv.ParseUint( c.Params( "project_id" ) , 10 , 64 )
+	if parse_err != nil || project_id == 0 { return notFound( c , "no such project" ) }
+	project , refused := handlers.visibleProject( c , project_id )
+	if refused != nil || project.IconHash == "" { return notFound( c , "no such icon" ) }
+	icon , get_err := models.GetProjectIcon( handlers.Store , project.ID )
+	if get_err != nil { return notFound( c , "no such icon" ) }
+	c.Set( fiber.HeaderContentType , icon.ContentType )
+	// An SVG opened on its own must not run anything, as the portal's page.
+	c.Set( fiber.HeaderContentSecurityPolicy , "default-src 'none'; style-src 'unsafe-inline'; sandbox" )
+	c.Set( fiber.HeaderContentDisposition , "inline" )
+	c.Set( fiber.HeaderCacheControl , "private, max-age=86400" )
+	err = c.Send( icon.Data )
 	return
 }

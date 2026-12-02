@@ -46,6 +46,10 @@ const (
 	// which project. See models/project.go and models/membership.go.
 	BucketProjects    = "projects"
 	BucketMemberships = "memberships"
+	// BucketProjectIcons holds each project's own favicon, fetched by the
+	// health check (models/project_icon.go), apart from the catalog so a
+	// list of projects never decodes the images.
+	BucketProjectIcons = "project_icons"
 	// People across the catalog (models/person.go).
 	BucketPeople           = "people"
 	BucketAccountLinks     = "account_links"
@@ -56,7 +60,7 @@ const (
 	BucketSchema      = "schema"
 )
 
-var bucketNames = []string{ BucketUsers , BucketSessions , BucketLoginTokens , BucketAPIKeys , BucketInviteLinks , BucketSignInChallenges , BucketJobs , BucketWebhooks , BucketWebhookDeliveries , BucketFiles , BucketIPNames , BucketProjects , BucketMemberships , BucketPeople , BucketAccountLinks , BucketAccountSnapshots , BucketPeopleDismissed , BucketMeta , BucketSchema }
+var bucketNames = []string{ BucketUsers , BucketSessions , BucketLoginTokens , BucketAPIKeys , BucketInviteLinks , BucketSignInChallenges , BucketJobs , BucketWebhooks , BucketWebhookDeliveries , BucketFiles , BucketIPNames , BucketProjects , BucketMemberships , BucketProjectIcons , BucketPeople , BucketAccountLinks , BucketAccountSnapshots , BucketPeopleDismissed , BucketMeta , BucketSchema }
 
 type Store struct {
 	bolt          *bolt.DB

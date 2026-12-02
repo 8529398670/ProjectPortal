@@ -167,7 +167,6 @@ projects:
   none: "No projects here yet. An admin adds them on the Catalog screen."
   available_heading: "Available to join"
   available_description: "Joining makes you an account there, named as you are here, and signs you in."
-  badge_new: "New"
   badge_hidden: "Hidden"
   badge_own_key: "Your key"
   health_up: "Up"

@@ -89,14 +89,26 @@ const Projects = {
     Dom.show( Dom.get( "available-projects-card" ) , available.length > 0 );
   },
 
+  // The project's own favicon when the portal found one (icon_url), else
+  // the icon an admin chose. A favicon that fails to load falls back too.
   icon( project ) {
     const name = /^[a-z0-9-]+$/.test( project.icon || "" ) ? project.icon : "app-indicator";
+    const chosen = Dom.el( "i" , { class: "bi bi-" + name } );
     const holder = Dom.el( "span" , {
       class: "project-icon",
       attrs: { "aria-hidden": "true" },
-      children: [ Dom.el( "i" , { class: "bi bi-" + name } ) ],
+      children: [ chosen ],
     } );
     if ( /^#[0-9a-fA-F]{6}$/.test( project.color || "" ) ) holder.style.setProperty( "--project-color" , project.color );
+    if ( /^\/project-icons\/\d+\?v=[0-9a-f]+$/.test( project.icon_url || "" ) ) {
+      const image = Dom.el( "img" , { attrs: { src: project.icon_url , alt: "" , width: "28" , height: "28" , decoding: "async" } } );
+      image.addEventListener( "error" , () => {
+        image.replaceWith( chosen );
+        holder.classList.remove( "has-favicon" );
+      } );
+      chosen.replaceWith( image );
+      holder.classList.add( "has-favicon" );
+    }
     return holder;
   },
 
@@ -116,18 +128,19 @@ const Projects = {
 
   tile( project ) {
     const badges = [];
-    if ( project.new && !project.member ) badges.push( Dom.badge( I18n.get( "projects.badge_new" ) , "primary" ) );
     if ( !project.listed ) badges.push( Dom.badge( I18n.get( "projects.badge_hidden" ) , "secondary" ) );
     if ( project.own_key ) badges.push( Dom.badge( I18n.get( "projects.badge_own_key" ) , "info" ) );
 
     const title = Dom.el( "div" , { class: "d-flex align-items-start gap-2" , children: [
       this.icon( project ),
       Dom.el( "div" , { class: "flex-grow-1 min-w-0" , children: [
-        Dom.el( "h4" , { class: "h6 mb-1 text-break" , text: project.name } ),
+        Dom.el( "h4" , { class: "h6 mb-1 text-break" , children: [
+          Dom.el( "span" , { text: project.name } ),
+          project.favorite && project.member ? Dom.el( "i" , { class: "bi bi-star-fill text-warning ms-1 project-starred" , attrs: { title: I18n.get( "projects.unstar" ) , "aria-label": I18n.get( "projects.unstar" ) } } ) : null,
+        ].filter( Boolean ) } ),
         this.address( project ),
       ] } ),
-      this.health( project ),
-    ].filter( Boolean ) } );
+    ] } );
 
     const body = [ title ];
     if ( badges.length ) body.push( Dom.el( "div" , { class: "d-flex flex-wrap gap-1 mt-2" , children: badges } ) );
@@ -141,13 +154,44 @@ const Projects = {
         project.tags.map( ( tag ) => Dom.el( "span" , { class: "badge rounded-pill text-bg-light border" , text: tag } ) ) } ) );
     }
 
+    // The main buttons along the bottom; everything else in one menu above
+    // the status light, which a right-click on the tile also opens.
     const actions = project.member ? this.memberActions( project ) : this.joinActions( project );
-    return Dom.el( "div" , { class: "col" , children: [
-      Dom.el( "article" , { class: "card h-100 project-tile" , attrs: { "aria-label": project.name } , children: [
-        Dom.el( "div" , { class: "card-body" , children: body } ),
-        Dom.el( "div" , { class: "card-footer bg-transparent d-flex flex-wrap align-items-center gap-1 gap-sm-2" , children: actions } ),
-      ] } ),
-    ] } );
+    const menu = Dom.rowMenu( project.name , actions.menu );
+    const side = Dom.el( "div" , { class: "project-side" , children: [
+      menu,
+      this.health( project ),
+    ].filter( Boolean ) } );
+    const tile = Dom.el( "article" , { class: "card h-100 project-tile" , attrs: { "aria-label": project.name } , children: [
+        Dom.el( "div" , { class: "card-body d-flex gap-2" , children: [
+          Dom.el( "div" , { class: "flex-grow-1 min-w-0" , children: body } ),
+          side,
+        ] } ),
+        Dom.el( "div" , { class: "card-footer bg-transparent d-flex flex-wrap align-items-center gap-1 gap-sm-2" , children: actions.main } ),
+      ] } );
+    this.onRightClick( tile , menu );
+    return Dom.el( "div" , { class: "col" , children: [ tile ] } );
+  },
+
+  // A right-click anywhere on the tile opens its menu, except on a link or a
+  // field, where the browser's own menu (copy link, paste) is the useful one.
+  onRightClick( tile , menu ) {
+    tile.addEventListener( "contextmenu" , ( event ) => {
+      if ( event.target.closest( "a[href], input, textarea, .dropdown-menu" ) ) return;
+      event.preventDefault();
+      const toggle = menu.querySelector( "[data-bs-toggle='dropdown']" );
+      bootstrap.Dropdown.getOrCreateInstance( toggle ).show();
+      toggle.focus( { preventScroll: true } );
+    } );
+  },
+
+  // One entry of a tile's menu: an icon and its words, a button or a link.
+  menuItem( icon , text , action ) {
+    const children = [ Dom.el( "i" , { class: "bi " + icon + " me-2" , attrs: { "aria-hidden": "true" } } ) , Dom.el( "span" , { text: text } ) ];
+    if ( typeof action === "string" ) {
+      return Dom.el( "a" , { attrs: { href: action , target: "_blank" , rel: "noopener noreferrer" } , children: children } );
+    }
+    return Dom.el( "button" , { attrs: { type: "button" } , children: children , on: { click: action } } );
   },
 
   joinActions( project ) {
@@ -162,14 +206,11 @@ const Projects = {
       join.setAttribute( "aria-disabled" , "true" );
       join.title = I18n.get( "projects.not_ready" );
     }
-    const keyLabel = I18n.get( "projects.own_key_button" );
-    const extra = Dom.el( "button" , {
-      class: "btn btn-outline-secondary btn-sm ms-auto",
-      attrs: { type: "button" , title: keyLabel , "aria-label": keyLabel },
-      children: [ Dom.el( "i" , { class: "bi bi-key" , attrs: { "aria-hidden": "true" } } ) ],
-      on: { click: () => this.onOwnKey( project ) },
-    } );
-    return [ join , this.boardLink( project ) , this.githubLink( project ) , extra ].filter( Boolean );
+    const menu = [
+      ...this.linkItems( project ),
+      this.menuItem( "bi-key" , I18n.get( "projects.own_key_button" ) , () => this.onOwnKey( project ) ),
+    ];
+    return { main: [ join ] , menu: menu };
   },
 
   // The project's address, as a link to it. A member's click counts as
@@ -207,44 +248,27 @@ const Projects = {
       children: [ Dom.el( "i" , { class: "bi bi-box-arrow-in-right me-1" , attrs: { "aria-hidden": "true" } } ) , Dom.el( "span" , { text: I18n.get( "projects.sign_in_button" ) } ) ],
       on: { click: ( event ) => this.go( event , () => Api.openProject( project.id ) , true ) },
     } );
-    const starLabel = I18n.get( project.favorite ? "projects.unstar" : "projects.star" );
-    const star = Dom.el( "button" , {
-      class: "btn btn-link btn-sm app-icon-button " + ( project.favorite ? "text-warning" : "text-body-secondary" ),
-      attrs: { type: "button" , "aria-label": starLabel , title: starLabel , "aria-pressed": String( project.favorite ) },
-      children: [ Dom.el( "i" , { class: "bi " + ( project.favorite ? "bi-star-fill" : "bi-star" ) , attrs: { "aria-hidden": "true" } } ) ],
-      on: { click: () => this.onStar( project ) },
-    } );
-    const items = [
-      Dom.el( "button" , { attrs: { type: "button" } , text: I18n.get( "projects.new_link_button" ) , on: { click: () => this.onNewLink( project ) } } ),
-      Dom.el( "button" , { attrs: { type: "button" } , text: I18n.get( "projects.tags_button" ) , on: { click: () => this.onTags( project ) } } ),
+    const leave = this.menuItem( "bi-box-arrow-left" , I18n.get( "projects.leave_button" ) , () => this.onLeave( project ) );
+    leave.classList.add( "btn-outline-danger" );
+    const menu = [
+      ...this.linkItems( project ),
+      this.menuItem( project.favorite ? "bi-star-fill text-warning" : "bi-star" , I18n.get( project.favorite ? "projects.unstar" : "projects.star" ) , () => this.onStar( project ) ),
+      this.menuItem( "bi-link-45deg" , I18n.get( "projects.new_link_button" ) , () => this.onNewLink( project ) ),
+      this.menuItem( "bi-tags" , I18n.get( "projects.tags_button" ) , () => this.onTags( project ) ),
       project.own_key
-        ? Dom.el( "button" , { attrs: { type: "button" } , text: I18n.get( "projects.own_key_remove" ) , on: { click: () => this.onRemoveOwnKey( project ) } } )
-        : Dom.el( "button" , { attrs: { type: "button" } , text: I18n.get( "projects.own_key_button" ) , on: { click: () => this.onOwnKey( project ) } } ),
-      Dom.el( "button" , { class: "btn-outline-danger" , attrs: { type: "button" } , text: I18n.get( "projects.leave_button" ) , on: { click: () => this.onLeave( project ) } } ),
+        ? this.menuItem( "bi-key-fill" , I18n.get( "projects.own_key_remove" ) , () => this.onRemoveOwnKey( project ) )
+        : this.menuItem( "bi-key" , I18n.get( "projects.own_key_button" ) , () => this.onOwnKey( project ) ),
+      leave,
     ];
-    const menu = Dom.rowMenu( project.name , items );
-    menu.classList.add( "ms-auto" );
-    return [ open , signIn , this.boardLink( project ) , this.githubLink( project ) , star , menu ].filter( Boolean );
+    return { main: [ open , signIn ] , menu: menu };
   },
 
-  // The project's TodoBoard board, view only, when an admin gave its link.
-  boardLink( project ) {
-    if ( !/^https?:\/\//.test( project.board_share_url || "" ) ) return null;
-    return Dom.el( "a" , {
-      class: "btn btn-outline-secondary btn-sm",
-      attrs: { href: project.board_share_url , target: "_blank" , rel: "noopener noreferrer" , title: I18n.get( "projects.board_hint" ) , "aria-label": I18n.get( "projects.board_button" ) },
-      children: [ Dom.el( "i" , { class: "bi bi-kanban" , attrs: { "aria-hidden": "true" } } ) ],
-    } );
-  },
-
-  // Where the project's code lives, when an admin gave its link.
-  githubLink( project ) {
-    if ( !/^https?:\/\//.test( project.github_url || "" ) ) return null;
-    return Dom.el( "a" , {
-      class: "btn btn-outline-secondary btn-sm",
-      attrs: { href: project.github_url , target: "_blank" , rel: "noopener noreferrer" , title: I18n.get( "projects.github_hint" ) , "aria-label": I18n.get( "projects.github_button" ) },
-      children: [ Dom.el( "i" , { class: "bi bi-github" , attrs: { "aria-hidden": "true" } } ) ],
-    } );
+  // The project's board and code, when an admin gave their links.
+  linkItems( project ) {
+    const items = [];
+    if ( /^https?:\/\//.test( project.board_share_url || "" ) ) items.push( this.menuItem( "bi-kanban" , I18n.get( "projects.board_button" ) , project.board_share_url ) );
+    if ( /^https?:\/\//.test( project.github_url || "" ) ) items.push( this.menuItem( "bi-github" , I18n.get( "projects.github_button" ) , project.github_url ) );
+    return items;
   },
 
   // Asks for a link and opens it in a new tab, so the portal stays where it

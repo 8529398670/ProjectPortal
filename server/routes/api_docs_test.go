@@ -30,6 +30,7 @@ var notDocumented = map[string]bool{
 	"GET /login/*": true,
 	"GET /join/*":  true,
 	"GET /docs/*":  true,
+	"GET /project-icons/:project_id": true,
 	"GET /api/*":   true,
 	"GET /*":       true,
 }

@@ -170,6 +170,10 @@ func ( handlers *Handlers ) Register( app *fiber.App ) {
 
 	handlers.mountDeclared( app )
 
+	// A project's own favicon, for its tile (projects.go). An image, not
+	// part of the API.
+	app.Get( "/project-icons/:project_id" , handlers.Guard.RequireLogin , handlers.showProjectIcon )
+
 	// Open pages wait here to hear about a change to the frontend
 	// (server.live_reload; server/livereload, static/js/live.js). Not part of
 	// the API.
