@@ -27,19 +27,21 @@ const (
 var ErrNoIcon = errors.New( "no icon found" )
 
 // iconPaths are where apps usually keep their icon, tried in order after
-// the front page's own <link rel="icon">.
+// the front page's own <link rel="icon">. SVGs first: they stay sharp on a
+// tile, and a CDN in front of an app tends to keep an old favicon.ico (an
+// image with a long max-age) well after the app has a new one.
 var iconPaths = []string{
-	"/favicon.ico",
 	"/favicon.svg",
+	"/icon.svg",
+	"/static/favicon.svg",
+	"/static/img/favicon.svg",
+	"/favicon.ico",
 	"/favicon.png",
 	"/apple-touch-icon.png",
 	"/static/favicon.ico",
-	"/static/favicon.svg",
 	"/static/favicon.png",
-	"/static/img/favicon.svg",
 	"/static/img/favicon.png",
 	"/static/images/favicon.png",
-	"/icon.svg",
 	"/icon.png",
 }
 
@@ -57,6 +59,7 @@ var (
 	linkTag   = regexp.MustCompile( `(?is)<link\b[^>]*>` )
 	relAttr   = regexp.MustCompile( `(?is)\brel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))` )
 	hrefAttr  = regexp.MustCompile( `(?is)\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))` )
+	typeAttr  = regexp.MustCompile( `(?is)\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))` )
 	svgOpener = regexp.MustCompile( `(?is)^\s*(?:<\?xml[^>]*>\s*)?(?:<!--.*?-->\s*)*(?:<!DOCTYPE[^>]*>\s*)?<svg\b` )
 )
 
@@ -88,8 +91,9 @@ func Favicon( ctx context.Context , base_url string ) ( data []byte , content_ty
 	return nil , "" , err
 }
 
-// pageIcons are the icons the project's front page names, on its own host,
-// the ones a browser tab would show first.
+// pageIcons are the icons the project's front page names, on its own host:
+// SVG ones first (see iconPaths), then the rest in page order, then
+// apple-touch-icon.
 func pageIcons( ctx context.Context , base *net_url.URL ) ( found []string ) {
 	request , err := http.NewRequestWithContext( ctx , http.MethodGet , base.String() , nil )
 	if err != nil { return }
@@ -100,20 +104,24 @@ func pageIcons( ctx context.Context , base *net_url.URL ) ( found []string ) {
 	if response.StatusCode < 200 || response.StatusCode > 299 { return }
 	page , _ := io.ReadAll( io.LimitReader( response.Body , maxPageBytes ) )
 	page_url := response.Request.URL
-	preferred := []string{}
+	vector , touch := []string{} , []string{}
 	for _ , tag := range linkTag.FindAll( page , -1 ) {
 		rel := strings.ToLower( firstGroup( relAttr.FindSubmatch( tag ) ) )
 		href := strings.TrimSpace( firstGroup( hrefAttr.FindSubmatch( tag ) ) )
 		if href == "" || strings.Contains( " "+rel+" " , " icon " ) == false && strings.Contains( rel , "apple-touch-icon" ) == false { continue }
 		target , parse_err := page_url.Parse( href )
 		if parse_err != nil || target.Host != base.Host || ( target.Scheme != "http" && target.Scheme != "https" ) { continue }
-		if strings.Contains( rel , "apple-touch-icon" ) {
-			preferred = append( preferred , target.String() )
-			continue
+		kind := strings.ToLower( firstGroup( typeAttr.FindSubmatch( tag ) ) )
+		switch {
+		case strings.Contains( rel , "apple-touch-icon" ):
+			touch = append( touch , target.String() )
+		case strings.Contains( kind , "svg" ) || strings.HasSuffix( strings.ToLower( target.Path ) , ".svg" ):
+			vector = append( vector , target.String() )
+		default:
+			found = append( found , target.String() )
 		}
-		found = append( found , target.String() )
 	}
-	found = append( found , preferred... )
+	found = append( append( vector , found... ) , touch... )
 	return
 }
 

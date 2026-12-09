@@ -6,6 +6,7 @@ package portal
 import (
 	context "context"
 	errors "errors"
+	sync "sync"
 	time "time"
 
 	db "projectportal/server/db"
@@ -14,6 +15,12 @@ import (
 )
 
 const checkTimeout = 15 * time.Second
+
+// iconsFetched holds the projects whose icon this run of the portal has
+// fetched. The first check after a start fetches it whatever IconDue says,
+// so a portal deploy that changes how icons are found shows the result at
+// once rather than up to IconRefresh later.
+var iconsFetched sync.Map
 
 // Check asks the project whether it is up and whether its admin key still
 // works at admin, and records the answer on the project.
@@ -50,7 +57,9 @@ func Check( store *db.Store , secret_key string , project *models.Project ) ( ch
 		key_status = project.KeyStatus
 	}
 	checked , err = models.RecordCheck( store , project.ID , health , key_status , note )
-	if err == nil && health == models.HealthUp && ( redeployed || checked.IconDue( time.Now() ) ) {
+	_ , fetched := iconsFetched.Load( project.ID )
+	if err == nil && health == models.HealthUp && ( redeployed || fetched == false || checked.IconDue( time.Now() ) ) {
+		iconsFetched.Store( project.ID , true )
 		RefreshIcon( store , checked )
 	}
 	return
