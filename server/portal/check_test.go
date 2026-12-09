@@ -1,10 +1,17 @@
 package portal
 
 import (
+	io "io"
+	http "net/http"
+	httptest "net/http/httptest"
+	filepath "path/filepath"
 	slices "slices"
+	sync "sync"
 	testing "testing"
 	time "time"
 
+	config "projectportal/server/config"
+	db "projectportal/server/db"
 	models "projectportal/server/models"
 	remote "projectportal/server/remote"
 )
@@ -49,4 +56,61 @@ func TestFactsOf( t *testing.T ) {
 	}
 	if FactsOf( &remote.Me{ IsOwner: true } ).Owner == false { t.Fatal( "is_owner not read as owner" ) }
 	if FactsOf( &remote.Me{} ).Grants { t.Fatal( "grants without a key" ) }
+}
+
+// iconApp is a v3 app whose version and favicon the test changes, as a
+// redeploy would.
+type iconApp struct {
+	mutex   sync.Mutex
+	version string
+	icon    []byte
+}
+
+func ( app *iconApp ) ServeHTTP( w http.ResponseWriter , r *http.Request ) {
+	app.mutex.Lock()
+	defer app.mutex.Unlock()
+	switch r.URL.Path {
+	case "/api/health":
+		_ , _ = io.WriteString( w , `{"ok":true}` )
+	case "/api/me":
+		w.Header().Set( "Content-Type" , "application/json" )
+		_ , _ = io.WriteString( w , `{"id":4,"role":"admin","contract":3,"kind":"service","version":"` + app.version + `"}` )
+	case "/favicon.ico":
+		_ , _ = w.Write( app.icon )
+	default:
+		w.WriteHeader( http.StatusNotFound )
+	}
+}
+
+func TestCheckRefetchesIconAfterRedeploy( t *testing.T ) {
+	ico := func( mark byte ) []byte { return []byte{ 0 , 0 , 1 , 0 , mark } }
+	app := &iconApp{ version: "2026.12.08-1200" , icon: ico( 'a' ) }
+	server := httptest.NewServer( app )
+	t.Cleanup( server.Close )
+	store , err := db.Open( &config.Config{ DatabasePath: filepath.Join( t.TempDir() , "test.db" ) } )
+	if err != nil { t.Fatal( err ) }
+	t.Cleanup( func() { store.Close() } )
+	sealed , err := models.SealRemoteKey( testSecret , "secret" )
+	if err != nil { t.Fatal( err ) }
+	project , err := models.CreateProject( store , models.ProjectFields{ Name: "App" , BaseURL: server.URL , Icon: "kanban" , Listed: true } , sealed )
+	if err != nil { t.Fatal( err ) }
+	stored := func() byte {
+		icon , get_err := models.GetProjectIcon( store , project.ID )
+		if get_err != nil { t.Fatal( get_err ) }
+		return icon.Data[ len( icon.Data ) - 1 ]
+	}
+	if project , err = Check( store , testSecret , project ); err != nil { t.Fatal( err ) }
+	if stored() != 'a' { t.Fatal( "first check did not keep the icon" ) }
+
+	app.mutex.Lock()
+	app.icon = ico( 'b' )
+	app.mutex.Unlock()
+	if project , err = Check( store , testSecret , project ); err != nil { t.Fatal( err ) }
+	if stored() != 'a' { t.Fatal( "icon fetched again with no redeploy, before IconRefresh" ) }
+
+	app.mutex.Lock()
+	app.version = "2026.12.08-2358"
+	app.mutex.Unlock()
+	if project , err = Check( store , testSecret , project ); err != nil { t.Fatal( err ) }
+	if stored() != 'b' { t.Fatal( "new version did not fetch the icon again" ) }
 }

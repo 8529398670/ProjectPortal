@@ -21,6 +21,10 @@ func Check( store *db.Store , secret_key string , project *models.Project ) ( ch
 	ctx , cancel := context.WithTimeout( context.Background() , checkTimeout )
 	defer cancel()
 	health , key_status , note := models.HealthUp , models.KeyMissing , ""
+	// redeployed is a project whose version changed since the last check: a
+	// new build may serve a new icon, so it is fetched again now rather than
+	// when IconRefresh runs out.
+	redeployed := false
 	if health_err := remote.Health( ctx , project.BaseURL ); health_err != nil {
 		health , note = models.HealthDown , health_err.Error()
 	}
@@ -32,6 +36,7 @@ func Check( store *db.Store , secret_key string , project *models.Project ) ( ch
 		switch {
 		case key_err == nil && me.Role == models.RoleAdmin:
 			key_status = models.KeyOK
+			redeployed = project.Version != "" && me.Version != project.Version
 			if err = models.RecordContract( store , project.ID , me.Version , me.Contract , me.Capabilities , FactsOf( me ) ); err != nil { return }
 		case key_err == nil:
 			key_status , note = models.KeyNotAdmin , "the key works, but only at role "+me.Role
@@ -45,7 +50,7 @@ func Check( store *db.Store , secret_key string , project *models.Project ) ( ch
 		key_status = project.KeyStatus
 	}
 	checked , err = models.RecordCheck( store , project.ID , health , key_status , note )
-	if err == nil && health == models.HealthUp && checked.IconDue( time.Now() ) {
+	if err == nil && health == models.HealthUp && ( redeployed || checked.IconDue( time.Now() ) ) {
 		RefreshIcon( store , checked )
 	}
 	return
