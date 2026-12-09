@@ -340,7 +340,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.projectAccess , handlers.Guard.RequireAdmin )
 	apidoc.Mount( app , "POST" , "/api/admin/projects/{project_id}/access/{user_id}" , apidoc.Op{
 		Summary: "Let someone use a project, or not",
-		Description: "Projects are off for everyone by default. allowed true lets one person see and join a listed project; allowed false keeps it from them again: it leaves their list and the portal stops signing them in. Their account on the project itself stays unless on_project says otherwise. Admins always see everything.",
+		Description: "Projects are open to everyone by default. allowed false keeps a listed project from one person: it leaves their list and the portal stops signing them in. allowed true opens it to them again. Their account on the project itself stays unless on_project says otherwise. Admins always see everything.",
 		Tag: "Catalog",
 		Role: apidoc.Admin,
 		Errors: []int{ 400 , 401 , 403 , 404 },
@@ -600,7 +600,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.actOnProjectAccounts , handlers.Guard.RequireAdmin )
 	apidoc.Mount( app , "GET" , "/api/admin/users/{user_id}/projects" , apidoc.Op{
 		Summary: "Which projects someone may join",
-		Description: "Every project, a page at a time, with whether this person may see and join it and whether they are on it. Projects are off for everyone by default; switch one on with admin_set_project_access.",
+		Description: "Every project, a page at a time, with whether this person may see and join it and whether they are on it. Projects are open to everyone by default; keep one from someone with admin_set_project_access.",
 		Tag: "Catalog",
 		Role: apidoc.Admin,
 		Errors: []int{ 400 , 401 , 403 , 404 },
@@ -1435,7 +1435,7 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 	server.Register( mcp.ForRoute( "GET /api/admin/users/{user_id}/projects" , handlers.userProjects , mcp.Tool{
 		Name: "admin_list_user_projects",
 		Title: "Which projects someone may join (admin)",
-		Description: "Every project, a page at a time, with whether this person may see and join it and whether they are on it. Projects are off for everyone by default; switch one on with admin_set_project_access.",
+		Description: "Every project, a page at a time, with whether this person may see and join it and whether they are on it. Projects are open to everyone by default; keep one from someone with admin_set_project_access.",
 		ReadOnly: true,
 		AdminOnly: true,
 	} , nil ) )
@@ -1615,7 +1615,7 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 	server.Register( mcp.ForRoute( "POST /api/admin/projects/{project_id}/access/{user_id}" , handlers.setAccess , mcp.Tool{
 		Name: "admin_set_project_access",
 		Title: "Let someone use a project, or not (admin)",
-		Description: "Projects are off for everyone by default. allowed true lets one person see and join a listed project; allowed false keeps it from them again: it leaves their list and the portal stops signing them in. Their account on the project itself stays unless on_project says otherwise. Admins always see everything.",
+		Description: "Projects are open to everyone by default. allowed false keeps a listed project from one person: it leaves their list and the portal stops signing them in. allowed true opens it to them again. Their account on the project itself stays unless on_project says otherwise. Admins always see everything.",
 		AdminOnly: true,
 	} , nil ) )
 	server.Register( mcp.ForBulk( "POST /api/bulk/admin/projects/access" , "POST /api/admin/projects/{project_id}/access/{user_id}" , handlers.setAccess , mcp.Tool{

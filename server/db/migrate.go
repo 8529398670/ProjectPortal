@@ -47,6 +47,7 @@ type Migration struct {
 // position in this list. references/architecture.md has a worked example.
 var migrations = []Migration{
 	{ Name: "projects: the exclude list becomes an allow list" , Up: migrateAllowList },
+	{ Name: "projects: open to everyone, the allow list becomes a block list" , Up: migrateOpenToAll },
 }
 
 // schemaKey is where the version lives, in a bucket of its own that is not

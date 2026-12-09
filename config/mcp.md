@@ -592,7 +592,7 @@ The accounts on the project itself, as its admin key sees them, 200 at a time.
 
 ## admin_list_user_projects
 
-Every project, a page at a time, with whether this person may see and join it and whether they are on it. Projects are off for everyone by default; switch one on with admin_set_project_access.
+Every project, a page at a time, with whether this person may see and join it and whether they are on it. Projects are open to everyone by default; keep one from someone with admin_set_project_access.
 
 |  |  |
 |---|---|
@@ -1050,7 +1050,7 @@ Set how many people the link may take in (never fewer than have joined) and, whe
 
 ## admin_set_project_access
 
-Projects are off for everyone by default. allowed true lets one person see and join a listed project; allowed false keeps it from them again: it leaves their list and the portal stops signing them in. Their account on the project itself stays unless on_project says otherwise. Admins always see everything.
+Projects are open to everyone by default. allowed false keeps a listed project from one person: it leaves their list and the portal stops signing them in. allowed true opens it to them again. Their account on the project itself stays unless on_project says otherwise. Admins always see everything.
 
 |  |  |
 |---|---|
@@ -1062,7 +1062,7 @@ Projects are off for everyone by default. allowed true lets one person see and j
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
-| `allowed` | boolean | yes |  | true lets them see and join the project. false keeps it from them again: it leaves their list, and the portal will not sign them into it. |
+| `allowed` | boolean | yes |  | false keeps the project from them: it leaves their list, and the portal will not sign them into it. true opens it to them again (the default for everyone). |
 | `on_project` | string | no | one of `keep`, `disable`, `revoke` | With allowed false, what happens to an account they have on the project: keep it (the default), disable it, or end its sessions, links and keys. |
 | `project_id` | integer | yes | at least 1 | The project's id, from GET /api/projects (list_projects over MCP). |
 | `user_id` | integer | yes | at least 1 | The account's id here, from admin_list_users. |
@@ -1082,12 +1082,12 @@ Runs admin_set_project_access once per item: items holds each call's arguments, 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `items` | array of object | yes |  | One entry per thing to change: its id, and any field that differs from shared. |
-| `items[].allowed` | boolean | no |  | true lets them see and join the project. false keeps it from them again: it leaves their list, and the portal will not sign them into it. |
+| `items[].allowed` | boolean | no |  | false keeps the project from them: it leaves their list, and the portal will not sign them into it. true opens it to them again (the default for everyone). |
 | `items[].on_project` | string | no | one of `keep`, `disable`, `revoke` | With allowed false, what happens to an account they have on the project: keep it (the default), disable it, or end its sessions, links and keys. |
 | `items[].project_id` | integer | yes | at least 1 | The project's id, from GET /api/projects (list_projects over MCP). |
 | `items[].user_id` | integer | yes | at least 1 | The account's id here, from admin_list_users. |
 | `shared` | object | no |  | Fields every item gets, unless the item sets its own. |
-| `shared.allowed` | boolean | no |  | true lets them see and join the project. false keeps it from them again: it leaves their list, and the portal will not sign them into it. |
+| `shared.allowed` | boolean | no |  | false keeps the project from them: it leaves their list, and the portal will not sign them into it. true opens it to them again (the default for everyone). |
 | `shared.on_project` | string | no | one of `keep`, `disable`, `revoke` | With allowed false, what happens to an account they have on the project: keep it (the default), disable it, or end its sessions, links and keys. |
 
 ## admin_set_remote_disabled

@@ -43,7 +43,7 @@ type catalogRow struct {
 	CheckNote       string     `json:"check_note"`
 	CheckedAt       *time.Time `json:"checked_at"`
 	Members         int        `json:"members"`
-	AllowedUserIDs  []uint64   `json:"allowed_user_ids" jsonschema_description:"People who may see and join it. It is off for everyone else (admins always see it)."`
+	BlockedUserIDs  []uint64   `json:"blocked_user_ids" jsonschema_description:"People it is kept from. It is open to everyone else (admins always see it)."`
 	Position        int        `json:"position"`
 	CreatedAt       time.Time  `json:"created_at"`
 	Version         string     `json:"version" jsonschema_description:"The app's version, from its last check."`
@@ -78,11 +78,11 @@ func newCatalogRow( cfg *config.Config , project *models.Project , members int )
 		ID: project.ID , Name: project.Name , Description: project.Description , BaseURL: project.BaseURL ,
 		Icon: project.Icon , Color: project.Color , Listed: project.Listed , KeySet: project.AdminKey != "" ,
 		KeyStatus: project.KeyStatus , Health: project.Health , CheckNote: project.CheckNote ,
-		CheckedAt: project.CheckedAt , Members: members , AllowedUserIDs: project.AllowedUserIDs ,
+		CheckedAt: project.CheckedAt , Members: members , BlockedUserIDs: project.BlockedUserIDs ,
 		Position: project.Position , CreatedAt: project.CreatedAt ,
 		GitHubURL: project.GitHubURL , BoardURL: project.BoardURL , BoardShareURL: openShareLink( secret_key , project ) ,
 	}
-	if row.AllowedUserIDs == nil { row.AllowedUserIDs = []uint64{} }
+	if row.BlockedUserIDs == nil { row.BlockedUserIDs = []uint64{} }
 	row.Version , row.Contract , row.Capabilities = project.Version , project.Contract , project.Capabilities
 	if row.Capabilities == nil { row.Capabilities = []string{} }
 	facts := project.KeyFacts
@@ -461,7 +461,7 @@ func ( handlers *Handlers ) projectAccess( c fiber.Ctx , in *projectAccessReques
 type setAccessRequest struct {
 	projectIDPath
 	UserID  uint64 `json:"user_id" path:"user_id" jsonschema:"minimum=1" jsonschema_description:"The account's id here, from admin_list_users." error:"invalid user id"`
-	Allowed bool   `json:"allowed" jsonschema_description:"true lets them see and join the project. false keeps it from them again: it leaves their list, and the portal will not sign them into it."`
+	Allowed bool   `json:"allowed" jsonschema_description:"false keeps the project from them: it leaves their list, and the portal will not sign them into it. true opens it to them again (the default for everyone)."`
 	OnProject string `json:"on_project,omitempty" jsonschema:"enum=keep,enum=disable,enum=revoke" jsonschema_description:"With allowed false, what happens to an account they have on the project: keep it (the default), disable it, or end its sessions, links and keys." error:"on_project must be keep, disable or revoke"`
 }
 
@@ -470,15 +470,15 @@ type setAccessReply struct {
 	Allowed bool `json:"allowed"`
 }
 
-// setAccess lets one person use a project, or keeps it from them. Projects
-// are off for everyone by default; this is the allow list.
+// setAccess keeps a project from one person, or opens it to them again.
+// Projects are open to everyone by default; this is the block list.
 //
 // @route("POST /api/admin/projects/{project_id}/access/{user_id}", summary="Let someone use a project, or not",
 //     bulk=True,
 //     tag="Catalog", role=ADMIN, errors=(404,),
-//     description="Projects are off for everyone by default. allowed true lets one person see and join a "
-//         "listed project; allowed false keeps it from them again: it leaves their list and the portal "
-//         "stops signing them in. Their account on the project itself stays unless on_project says "
+//     description="Projects are open to everyone by default. allowed false keeps a listed project from one "
+//         "person: it leaves their list and the portal stops signing them in. allowed true opens it to "
+//         "them again. Their account on the project itself stays unless on_project says "
 //         "otherwise. Admins always see everything.",
 //     mcp="admin_set_project_access",
 // )

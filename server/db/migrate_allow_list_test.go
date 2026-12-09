@@ -49,5 +49,5 @@ func TestTheExcludeListBecomesAnAllowList( t *testing.T ) {
 		t.Fatalf( "project 1: %+v" , got )
 	}
 	if got := read( 2 ); slices.Equal( got.Allowed , []uint64{ 2 } ) == false { t.Fatalf( "project 2: %+v" , got ) }
-	if got := read( 3 ); len( got.Allowed ) != 0 { t.Fatalf( "project 3 should be off for everyone: %+v" , got ) }
+	if got := read( 3 ); len( got.Allowed ) != 0 { t.Fatalf( "project 3 should have nobody allowed: %+v" , got ) }
 }

@@ -1,6 +1,6 @@
 // The Access screen (admins): one project at a time, everyone in the portal
-// against it. Every project is off for everyone by default; switching
-// someone on lets them see and join it. showPerson is the same list turned
+// against it. Every project is open to everyone by default; switching
+// someone off keeps it from them. showPerson is the same list turned
 // around: every project against one person, under the Users table. From here an admin can also put someone on
 // a project now, match them to an account the project already had, or take
 // them off it here. app.js calls Access.init( me ) for admins.

@@ -1195,7 +1195,7 @@
         "readOnlyHint": true,
         "title": "Which projects someone may join (admin)"
       },
-      "description": "Every project, a page at a time, with whether this person may see and join it and whether they are on it. Projects are off for everyone by default; switch one on with admin_set_project_access.",
+      "description": "Every project, a page at a time, with whether this person may see and join it and whether they are on it. Projects are open to everyone by default; keep one from someone with admin_set_project_access.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2218,12 +2218,12 @@
         "readOnlyHint": false,
         "title": "Let someone use a project, or not (admin)"
       },
-      "description": "Projects are off for everyone by default. allowed true lets one person see and join a listed project; allowed false keeps it from them again: it leaves their list and the portal stops signing them in. Their account on the project itself stays unless on_project says otherwise. Admins always see everything.",
+      "description": "Projects are open to everyone by default. allowed false keeps a listed project from one person: it leaves their list and the portal stops signing them in. allowed true opens it to them again. Their account on the project itself stays unless on_project says otherwise. Admins always see everything.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "allowed": {
-            "description": "true lets them see and join the project. false keeps it from them again: it leaves their list, and the portal will not sign them into it.",
+            "description": "false keeps the project from them: it leaves their list, and the portal will not sign them into it. true opens it to them again (the default for everyone).",
             "type": "boolean"
           },
           "on_project": {
@@ -2275,7 +2275,7 @@
               "additionalProperties": false,
               "properties": {
                 "allowed": {
-                  "description": "true lets them see and join the project. false keeps it from them again: it leaves their list, and the portal will not sign them into it.",
+                  "description": "false keeps the project from them: it leaves their list, and the portal will not sign them into it. true opens it to them again (the default for everyone).",
                   "type": "boolean"
                 },
                 "on_project": {
@@ -2313,7 +2313,7 @@
             "description": "Fields every item gets, unless the item sets its own.",
             "properties": {
               "allowed": {
-                "description": "true lets them see and join the project. false keeps it from them again: it leaves their list, and the portal will not sign them into it.",
+                "description": "false keeps the project from them: it leaves their list, and the portal will not sign them into it. true opens it to them again (the default for everyone).",
                 "type": "boolean"
               },
               "on_project": {

@@ -342,19 +342,19 @@
       },
       "CatalogProject": {
         "properties": {
-          "allowed_user_ids": {
-            "description": "People who may see and join it. It is off for everyone else (admins always see it).",
-            "items": {
-              "type": "integer"
-            },
-            "type": "array"
-          },
           "base_url": {
             "type": "string"
           },
           "behind": {
             "description": "skill_commit differs from the template commit set in Settings.",
             "type": "boolean"
+          },
+          "blocked_user_ids": {
+            "description": "People it is kept from. It is open to everyone else (admins always see it).",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
           },
           "board_share_url": {
             "description": "A view-only TodoBoard share link, which everyone who may see the project gets.",
@@ -513,9 +513,9 @@
           }
         },
         "required": [
-          "allowed_user_ids",
           "base_url",
           "behind",
+          "blocked_user_ids",
           "board_share_url",
           "board_url",
           "capabilities",
@@ -6877,7 +6877,7 @@
     },
     "/api/admin/projects/{project_id}/access/{user_id}": {
       "post": {
-        "description": "Projects are off for everyone by default. allowed true lets one person see and join a listed project; allowed false keeps it from them again: it leaves their list and the portal stops signing them in. Their account on the project itself stays unless on_project says otherwise. Admins always see everything.",
+        "description": "Projects are open to everyone by default. allowed false keeps a listed project from one person: it leaves their list and the portal stops signing them in. allowed true opens it to them again. Their account on the project itself stays unless on_project says otherwise. Admins always see everything.",
         "operationId": "post_api_admin_projects_project_id_access_user_id",
         "parameters": [
           {
@@ -6908,7 +6908,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "allowed": {
-                    "description": "true lets them see and join the project. false keeps it from them again: it leaves their list, and the portal will not sign them into it.",
+                    "description": "false keeps the project from them: it leaves their list, and the portal will not sign them into it. true opens it to them again (the default for everyone).",
                     "type": "boolean"
                   },
                   "csrf_token": {
@@ -10670,7 +10670,7 @@
     },
     "/api/admin/users/{user_id}/projects": {
       "get": {
-        "description": "Every project, a page at a time, with whether this person may see and join it and whether they are on it. Projects are off for everyone by default; switch one on with admin_set_project_access.",
+        "description": "Every project, a page at a time, with whether this person may see and join it and whether they are on it. Projects are open to everyone by default; keep one from someone with admin_set_project_access.",
         "operationId": "get_api_admin_users_user_id_projects",
         "parameters": [
           {
@@ -12103,7 +12103,7 @@
                       "additionalProperties": false,
                       "properties": {
                         "allowed": {
-                          "description": "true lets them see and join the project. false keeps it from them again: it leaves their list, and the portal will not sign them into it.",
+                          "description": "false keeps the project from them: it leaves their list, and the portal will not sign them into it. true opens it to them again (the default for everyone).",
                           "type": "boolean"
                         },
                         "on_project": {
@@ -12141,7 +12141,7 @@
                     "description": "Fields every item gets, unless the item sets its own.",
                     "properties": {
                       "allowed": {
-                        "description": "true lets them see and join the project. false keeps it from them again: it leaves their list, and the portal will not sign them into it.",
+                        "description": "false keeps the project from them: it leaves their list, and the portal will not sign them into it. true opens it to them again (the default for everyone).",
                         "type": "boolean"
                       },
                       "on_project": {

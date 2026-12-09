@@ -294,7 +294,7 @@ catalog:
 # The Access screen, admins only (static/js/access.js).
 access:
   heading: "Access"
-  description: "Every project is off for everyone by default. Switch someone on to let them see and join it."
+  description: "Every project is open to everyone by default. Switch someone off to keep it from them."
   project_label: "Project"
   search_label: "Search people"
   no_projects: "Add a project on the Catalog screen first."
@@ -332,7 +332,7 @@ access:
   grant_heading: "Put {name} on this project"
   remove_confirm: "Take {name} off this project here? Their account on the project itself stays."
   person_heading: "Apps {name} may join"
-  person_help: "Every app is off until you switch it on. They see the apps switched on in their list and can join them. Putting someone on an app switches it on too."
+  person_help: "Every app is on for everyone by default, including new ones. Switch one off to keep it from them. Putting someone on an app switches it back on."
   person_search: "Search apps"
   person_empty: "No projects in the catalog yet."
   person_table_project: "App"

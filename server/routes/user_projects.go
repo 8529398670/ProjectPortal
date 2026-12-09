@@ -47,8 +47,8 @@ type userProjectsReply struct {
 // @route("GET /api/admin/users/{user_id}/projects", summary="Which projects someone may join",
 //     tag="Catalog", role=ADMIN, errors=(404,),
 //     description="Every project, a page at a time, with whether this person may see and join it and "
-//         "whether they are on it. Projects are off for everyone by default; switch one on with "
-//         "admin_set_project_access.",
+//         "whether they are on it. Projects are open to everyone by default; keep one from "
+//         "someone with admin_set_project_access.",
 //     mcp="admin_list_user_projects", read_only=True,
 // )
 func ( handlers *Handlers ) userProjects( c fiber.Ctx , in *userProjectsRequest ) ( reply *userProjectsReply , err error ) {
