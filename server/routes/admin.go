@@ -640,6 +640,9 @@ func ( refused *refusal ) send( c fiber.Ctx ) ( err error ) {
 		err = serverError( c , refused.cause )
 		return
 	}
+	if refused.status == fiber.StatusServiceUnavailable && len( c.Response().Header.Peek( fiber.HeaderRetryAfter ) ) == 0 {
+		c.Set( fiber.HeaderRetryAfter , unavailableRetrySeconds )
+	}
 	body := apidoc.ErrorBody( refused.status , refused.message , refused.code )
 	for name , value := range refused.extra {
 		body[ name ] = value
@@ -647,6 +650,10 @@ func ( refused *refusal ) send( c fiber.Ctx ) ( err error ) {
 	err = c.Status( refused.status ).JSON( body )
 	return
 }
+
+// unavailableRetrySeconds is the Retry-After on a 503 refusal, as the
+// credential check gives one for an instance being restored.
+const unavailableRetrySeconds = "30"
 
 // refuse is a refusal with the caller's mistake in it. internalFailure is
 // ours: a 500 whose cause goes to the log.
