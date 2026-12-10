@@ -28,6 +28,8 @@ Every project in the catalog must serve these (see `server/remote/remote.go`):
 | `GET  /api/owner/instances` | Control → Apps: list an app's instances (v4, `instances`) | control key |
 | `POST /api/owner/instances` | creating a group: make the app instance, get its `portal_key` (v4) | control key |
 | `POST /api/admin/users/{id}/reissue-login` on an `instance_admin` | Open for a group's admin (`instance_admin_sign_in`) | the control-made portal key |
+| `POST /api/owner/instances/{iid}/rename` | after moving an app instance to another group: take the group's name | control key |
+| `POST /api/owner/instances/{iid}/admins` | after a move: `{user_id, on}` makes the target group's admin `instance_admin` (or removes the old one) | control key |
 
 If an app falls out of sync (Check now shows a refused key, or Join/Open answers
 424, which the portal used to send as 502), check it against this table first. The usual fix is the `webserver-upgrade`
@@ -52,6 +54,26 @@ The full brief is in `PROMPT-portal-contract-v4.md`: paste it into a session in
 `~/.claude/skills`. It also asks that session to fix a test gap:
 `TestTheSpecSaysWhoMayCallEachRoute` turns away the owner's person key on the
 control-key-only instance routes.
+
+**Status, 2026-12-10: done in the templates** (go-webserver and
+python-webserver in `~/.claude/skills`, skills commit 72;
+not yet rolled out to any app, which is a `webserver-upgrade` run per app):
+- `instance_admin_sign_in` is listed in `/api/me` while API keys are on. The
+  service account a control key makes in a new instance is marked
+  `made_by_control`, and only it (besides the seat) may call
+  `POST /api/admin/users/{id}/reissue-login` on an `instance_admin`. Every
+  other change to an instance admin still answers it `403` `owner_required`,
+  and so does `reissue-login` from any other caller.
+- That account starts with `owner_sign_in` on. Connect-made accounts keep
+  today's default (off).
+- `TestTheSpecSaysWhoMayCallEachRoute` (and the Python twin) now calls the
+  control-key routes with a real control key, and checks the owner's own key
+  gets 404 there. ProjectPortal's exemption in its walk can go when it next
+  takes the template.
+- A 503 `instance_offline` from a control route is now sent as a 503 with
+  `Retry-After` in both templates (it was folded into a 500).
+- The two routes from the "moving an app instance between groups" entry
+  below are in too.
 
 **Done on the portal side (not yet deployed):**
 - **Took `instances`** (go-webserver 9b49a22 → cf6336d). The portal's jobs run
@@ -93,6 +115,18 @@ that, but two loose ends remain on the app side:
 
 Neither is urgent: moved people keep their accounts in the app, and the
 portal signs them in as before.
+
+**Status, 2026-12-10: both routes are in the templates** (not yet in any
+app; they arrive with the next `webserver-upgrade` run). A control key may
+now call `POST /api/owner/instances/{iid}/rename` (`{name}`) and
+`POST /api/owner/instances/{iid}/admins` (`{user_id, on}`, acting as the
+seat; a service account is refused `403` `service_account`; `503`
+`instance_offline` while restored). Appointing works by account id only: to
+make the target group's admin the instance admin, the portal makes their
+account with the instance's `portal_key` (`POST /api/admin/users`), appoints
+it with the control key, then reissues their link with the instance key
+(`instance_admin_sign_in`). Portal side still to do: call these after a
+move.
 
 ### 2026-11-28, plan to paste: `owner_sign_in`, the portal's owner is each app's owner
 Join and Open no longer make the portal's owner a "user" account of their own
