@@ -729,6 +729,33 @@
           "name": {
             "type": "string"
           },
+          "people": {
+            "description": "The group's accounts, without its owner seat and service accounts.",
+            "items": {
+              "properties": {
+                "disabled": {
+                  "type": "boolean"
+                },
+                "display_name": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string"
+                },
+                "user_id": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "disabled",
+                "display_name",
+                "role",
+                "user_id"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "status": {
             "type": "string"
           }
@@ -738,7 +765,160 @@
           "apps",
           "iid",
           "name",
+          "people",
           "status"
+        ],
+        "type": "object"
+      },
+      "GroupMove": {
+        "properties": {
+          "apps": {
+            "items": {
+              "properties": {
+                "base_url": {
+                  "type": "string"
+                },
+                "members_moving": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "members_staying": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "new_project_id": {
+                  "type": "integer"
+                },
+                "project_id": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "base_url",
+                "members_moving",
+                "members_staying",
+                "name",
+                "project_id"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "from_iid": {
+            "type": "string"
+          },
+          "from_name": {
+            "type": "string"
+          },
+          "links": {
+            "description": "A one-use login link for each person moved, empty on a dry run.",
+            "items": {
+              "properties": {
+                "expires_at": {
+                  "description": "null when it never expires.",
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "expires_in_seconds": {
+                  "description": "0 when it never expires.",
+                  "type": "integer"
+                },
+                "login_path": {
+                  "description": "Path of the login link. A credential: treat it like a password.",
+                  "type": "string"
+                },
+                "max_uses": {
+                  "description": "0 when unlimited.",
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "unlimited": {
+                  "type": "boolean"
+                },
+                "user_id": {
+                  "description": "The person's new id, in the target group.",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "expires_at",
+                "expires_in_seconds",
+                "login_path",
+                "max_uses",
+                "name",
+                "unlimited",
+                "user_id"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "people": {
+            "items": {
+              "properties": {
+                "apps_kept": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "apps_lost": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "new_user_id": {
+                  "type": "integer"
+                },
+                "user_id": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "apps_kept",
+                "apps_lost",
+                "name",
+                "user_id"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "to_iid": {
+            "type": "string"
+          },
+          "to_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "apps",
+          "dry_run",
+          "from_iid",
+          "from_name",
+          "links",
+          "people",
+          "to_iid",
+          "to_name"
         ],
         "type": "object"
       },
@@ -6002,6 +6182,28 @@
                             "id": {
                               "type": "integer"
                             },
+                            "moved_from": {
+                              "oneOf": [
+                                {
+                                  "properties": {
+                                    "id": {
+                                      "type": "integer"
+                                    },
+                                    "iid": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "iid"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "notes": {
                               "type": "string"
                             },
@@ -6125,6 +6327,28 @@
                             },
                             "id": {
                               "type": "integer"
+                            },
+                            "moved_from": {
+                              "oneOf": [
+                                {
+                                  "properties": {
+                                    "id": {
+                                      "type": "integer"
+                                    },
+                                    "iid": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "iid"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "notes": {
                               "type": "string"
@@ -6422,6 +6646,28 @@
                             "id": {
                               "type": "integer"
                             },
+                            "moved_from": {
+                              "oneOf": [
+                                {
+                                  "properties": {
+                                    "id": {
+                                      "type": "integer"
+                                    },
+                                    "iid": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "iid"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "notes": {
                               "type": "string"
                             },
@@ -6604,6 +6850,28 @@
                             },
                             "id": {
                               "type": "integer"
+                            },
+                            "moved_from": {
+                              "oneOf": [
+                                {
+                                  "properties": {
+                                    "id": {
+                                      "type": "integer"
+                                    },
+                                    "iid": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "iid"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "notes": {
                               "type": "string"
@@ -15644,6 +15912,114 @@
         "x-required-role": "owner"
       }
     },
+    "/api/owner/group-moves": {
+      "get": {
+        "description": "Every app and person moved between groups, newest first.",
+        "operationId": "get_api_owner_group_moves",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "moves": {
+                      "items": {
+                        "properties": {
+                          "finished_at": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "from_id": {
+                            "type": "integer"
+                          },
+                          "from_iid": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "integer"
+                          },
+                          "kind": {
+                            "description": "app or person.",
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "note": {
+                            "type": "string"
+                          },
+                          "parked": {
+                            "description": "Memberships parked in the source group, for an app.",
+                            "type": "integer"
+                          },
+                          "started_at": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "state": {
+                            "description": "pending, done or failed.",
+                            "type": "string"
+                          },
+                          "to_id": {
+                            "type": "integer"
+                          },
+                          "to_iid": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "finished_at",
+                          "from_id",
+                          "from_iid",
+                          "id",
+                          "kind",
+                          "name",
+                          "note",
+                          "parked",
+                          "started_at",
+                          "state",
+                          "to_id",
+                          "to_iid"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "moves"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Moves between groups",
+        "tags": [
+          "Groups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
     "/api/owner/groups": {
       "get": {
         "description": "Every group (portal instance), with its instance admins and the apps in its catalog.",
@@ -15975,6 +16351,312 @@
           }
         ],
         "summary": "Add apps to a group",
+        "tags": [
+          "Groups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/groups/{iid}/apps/{project_id}/move": {
+      "post": {
+        "description": "Move one app's catalog entry to another group (see POST /api/owner/groups/{iid}/move). Members who moved there before keep it; the others' memberships are parked until they follow.",
+        "operationId": "post_api_owner_groups_iid_apps_project_id_move",
+        "parameters": [
+          {
+            "description": "The instance's id.",
+            "in": "path",
+            "name": "iid",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The app's project id in this group.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "dry_run": {
+                    "description": "Answer what would happen, and change nothing.",
+                    "type": "boolean"
+                  },
+                  "to_iid": {
+                    "description": "The group to move to.",
+                    "pattern": "^[A-Za-z0-9_-]{12}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "to_iid"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupMove"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "410": {
+            "$ref": "#/components/responses/E410"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Move an app to another group",
+        "tags": [
+          "Groups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/groups/{iid}/move": {
+      "post": {
+        "description": "Move apps and accounts of this group to another, people first. An app's instance stays where it is; its catalog entry, key, icon and the memberships of people who move with it go to the target group, and the memberships of people who stay are parked until they follow. A person gets a new account there with the same name, role, password, PIN and two-factor, and a one-use login link; their old account and its credentials end. Refused, with nothing changed, for the owner seat, a service account, the group's last instance admin, a username or app address the target already has, or a full target. dry_run answers what would happen.",
+        "operationId": "post_api_owner_groups_iid_move",
+        "parameters": [
+          {
+            "description": "The instance's id.",
+            "in": "path",
+            "name": "iid",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{12}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "dry_run": {
+                    "description": "Answer what would happen, and change nothing.",
+                    "type": "boolean"
+                  },
+                  "project_ids": {
+                    "description": "Apps of this group to move.",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "maxItems": 100,
+                    "type": "array"
+                  },
+                  "to_iid": {
+                    "description": "The group to move to.",
+                    "pattern": "^[A-Za-z0-9_-]{12}$",
+                    "type": "string"
+                  },
+                  "user_ids": {
+                    "description": "Accounts of this group to move. They move before the apps, so their memberships go with them.",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "maxItems": 100,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "to_iid"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupMove"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "410": {
+            "$ref": "#/components/responses/E410"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Move apps and people to another group",
+        "tags": [
+          "Groups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/groups/{iid}/people/{user_id}/move": {
+      "post": {
+        "description": "Move one account to another group (see POST /api/owner/groups/{iid}/move), answered with its one-use login link there. Memberships on apps that moved there before come back.",
+        "operationId": "post_api_owner_groups_iid_people_user_id_move",
+        "parameters": [
+          {
+            "description": "The instance's id.",
+            "in": "path",
+            "name": "iid",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account's id in this group.",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "dry_run": {
+                    "description": "Answer what would happen, and change nothing.",
+                    "type": "boolean"
+                  },
+                  "to_iid": {
+                    "description": "The group to move to.",
+                    "pattern": "^[A-Za-z0-9_-]{12}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "to_iid"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupMove"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "410": {
+            "$ref": "#/components/responses/E410"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Move a person to another group",
         "tags": [
           "Groups"
         ],

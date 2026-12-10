@@ -60,6 +60,9 @@ const (
 	// BucketControlApps holds the apps the owner keeps a control key for
 	// (models/control_app.go). Only control.db has rows in it.
 	BucketControlApps = "control_apps"
+	// BucketGroupMoves is the journal of apps and people moved between
+	// groups (models/group_move.go). Only control.db has rows in it.
+	BucketGroupMoves = "group_moves"
 	// BucketInstances is the instance registry. Only control.db writes it;
 	// it exists, empty, in every database so all of them have one shape.
 	// See server/instances.
@@ -69,7 +72,7 @@ const (
 	BucketSchema      = "schema"
 )
 
-var bucketNames = []string{ BucketUsers , BucketSessions , BucketLoginTokens , BucketAPIKeys , BucketInviteLinks , BucketSignInChallenges , BucketJobs , BucketWebhooks , BucketWebhookDeliveries , BucketFiles , BucketIPNames , BucketProjects , BucketMemberships , BucketProjectIcons , BucketPeople , BucketAccountLinks , BucketAccountSnapshots , BucketPeopleDismissed , BucketControlApps , BucketInstances , BucketMeta , BucketSchema }
+var bucketNames = []string{ BucketUsers , BucketSessions , BucketLoginTokens , BucketAPIKeys , BucketInviteLinks , BucketSignInChallenges , BucketJobs , BucketWebhooks , BucketWebhookDeliveries , BucketFiles , BucketIPNames , BucketProjects , BucketMemberships , BucketProjectIcons , BucketPeople , BucketAccountLinks , BucketAccountSnapshots , BucketPeopleDismissed , BucketControlApps , BucketGroupMoves , BucketInstances , BucketMeta , BucketSchema }
 
 type Store struct {
 	bolt          *bolt.DB

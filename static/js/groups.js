@@ -8,6 +8,7 @@
 // make them all, and shows the group admin's one-use link.
 const Groups = {
   apps: [],
+  groups: [],
 
   init() {
     Dom.onPress( Dom.get( "add-control-app-button" ) , () => this.onAddApp() );
@@ -30,6 +31,7 @@ const Groups = {
     }
     this.apps = apps.apps;
     this.paintApps();
+    this.groups = groups.groups;
     this.paintGroups( groups.groups );
   },
 
@@ -110,11 +112,91 @@ const Groups = {
           ? I18n.get( "groups.admins_line" ).replace( "{names}" , () => group.admins.map( ( admin ) => admin.display_name ).join( ", " ) )
           : I18n.get( "groups.no_admins" ) } ),
         group.status === "active" ? this.button( "groups.add_apps_button" , () => this.onAddApps( group ) ) : null,
+        group.status === "active" && this.moveTargets( group ).length ? this.button( "groups.move_button" , () => this.onMove( group ) ) : null,
       ].filter( Boolean ) } ),
       Dom.el( "div" , { class: "d-flex flex-wrap gap-1 mt-1" , children: group.apps.length
         ? group.apps.map( ( app ) => Dom.badge( app.name , app.key_status === "ok" && app.health === "up" ? "primary" : "warning" ) )
         : [ Dom.el( "span" , { class: "small text-body-secondary" , text: I18n.get( "groups.no_apps" ) } ) ] } ),
     ] } ) ) );
+  },
+
+  // The other active groups, as Dom.form "select" options.
+  moveTargets( group ) {
+    return ( this.groups || [] )
+      .filter( ( other ) => other.iid !== group.iid && other.status === "active" )
+      .map( ( other ) => ( { value: other.iid , label: other.name } ) );
+  },
+
+  // Move apps and people to another group: the form asks the server for a
+  // dry run (a refusal shows in the form), the plan is confirmed, then the
+  // move runs and each person moved gets a one-use link to hand over.
+  async onMove( group ) {
+    const apps = group.apps.map( ( app ) => ( { value: String( app.project_id ) , label: app.name } ) );
+    const people = group.people.map( ( person ) => ( { value: String( person.user_id ) , label: person.display_name } ) );
+    let request = null;
+    const plan = await Dom.form( {
+      title: I18n.get( "groups.move_heading" ).replace( "{name}" , () => group.name ),
+      submit: I18n.get( "groups.move_check" ),
+      fields: [
+        { name: "to" , label: I18n.get( "groups.move_to_label" ) , type: "select" , options: this.moveTargets( group ) },
+        { name: "apps" , label: I18n.get( "groups.apps_label" ) , type: "checks" , options: apps , help: I18n.get( "groups.move_apps_help" ) },
+        { name: "people" , label: I18n.get( "groups.move_people_label" ) , type: "checks" , options: people , help: I18n.get( "groups.move_people_help" ) },
+      ],
+      save: async ( values ) => {
+        request = { to: values.to , apps: ( values.apps || [] ).map( Number ) , people: ( values.people || [] ).map( Number ) };
+        return Api.moveGroup( group.iid , request.to , request.apps , request.people , true );
+      },
+    } );
+    if ( !plan || !request ) return;
+    if ( !( await Dom.confirm( this.planText( plan ) ) ) ) return;
+    let moved;
+    try {
+      moved = await Api.moveGroup( group.iid , request.to , request.apps , request.people , false );
+    } catch ( error ) {
+      App.showError( error.message );
+      await this.refresh();
+      return;
+    }
+    this.showMoved( moved );
+    await this.refresh();
+    await Instances.refresh();
+  },
+
+  // The dry run in words, for the confirm dialog.
+  planText( plan ) {
+    const names = ( list ) => list.join( ", " );
+    const words = ( key , values ) => {
+      let text = I18n.get( key );
+      Object.keys( values ).forEach( ( name ) => { text = text.replace( "{" + name + "}" , () => values[ name ] ); } );
+      return text;
+    };
+    const parts = [ words( "groups.move_plan_intro" , { from: plan.from_name , to: plan.to_name } ) ];
+    plan.people.forEach( ( person ) => {
+      parts.push( words( "groups.move_plan_person" , { name: person.name } ) );
+      if ( person.apps_kept.length ) parts.push( words( "groups.move_plan_kept" , { apps: names( person.apps_kept ) } ) );
+      if ( person.apps_lost.length ) parts.push( words( "groups.move_plan_lost" , { apps: names( person.apps_lost ) , from: plan.from_name } ) );
+    } );
+    plan.apps.forEach( ( app ) => {
+      parts.push( app.members_moving.length
+        ? words( "groups.move_plan_app_with" , { name: app.name , names: names( app.members_moving ) } )
+        : words( "groups.move_plan_app" , { name: app.name } ) );
+      if ( app.members_staying.length ) parts.push( words( "groups.move_plan_staying" , { names: names( app.members_staying ) , from: plan.from_name } ) );
+    } );
+    if ( plan.people.length ) parts.push( I18n.get( "groups.move_plan_links" ) );
+    return parts.join( " " );
+  },
+
+  showMoved( moved ) {
+    Dom.text( Dom.get( "group-made-notice" ) , I18n.get( "groups.moved_notice" ).replace( "{name}" , () => moved.to_name ) );
+    Dom.text( Dom.get( "group-made-link" ) , "" );
+    Dom.show( Dom.get( "group-made-link" ).parentElement , false );
+    const items = moved.apps.map( ( app ) => Dom.el( "li" , { class: "text-success-emphasis" , text: app.name } ) );
+    moved.links.forEach( ( link ) => items.push( Dom.el( "li" , { children: [
+      Dom.el( "span" , { class: "text-success-emphasis" , text: link.name } ),
+      Dom.el( "div" , { class: "font-monospace text-break" , text: I18n.get( "groups.moved_link" ) + " " + window.location.origin + link.login_path } ),
+    ] } ) ) );
+    Dom.swap( Dom.get( "group-made-apps" ) , ...items );
+    Dom.show( Dom.get( "group-made-box" ) , true );
   },
 
   // The control apps a group may still get, as Dom.form "checks" options.

@@ -3606,9 +3606,13 @@ Runs POST /api/admin/projects/{project_id}/access/{user_id} once per item: items
 | POST | [`/api/owner/apps/{app_id}/check`](#post-apiownerappsapp_idcheck) | Check a control app | browser session only, the owner |
 | POST | [`/api/owner/apps/{app_id}/delete`](#post-apiownerappsapp_iddelete) | Forget a control app | browser session only, the owner |
 | POST | [`/api/owner/apps/{app_id}/key`](#post-apiownerappsapp_idkey) | Replace a control key | browser session only, the owner |
+| GET | [`/api/owner/group-moves`](#get-apiownergroup-moves) | Moves between groups | browser session only, the owner |
 | GET | [`/api/owner/groups`](#get-apiownergroups) | Groups | browser session only, the owner |
 | POST | [`/api/owner/groups`](#post-apiownergroups) | Create a group | browser session only, the owner |
 | POST | [`/api/owner/groups/{iid}/apps`](#post-apiownergroupsiidapps) | Add apps to a group | browser session only, the owner |
+| POST | [`/api/owner/groups/{iid}/apps/{project_id}/move`](#post-apiownergroupsiidappsproject_idmove) | Move an app to another group | browser session only, the owner |
+| POST | [`/api/owner/groups/{iid}/move`](#post-apiownergroupsiidmove) | Move apps and people to another group | browser session only, the owner |
+| POST | [`/api/owner/groups/{iid}/people/{user_id}/move`](#post-apiownergroupsiidpeopleuser_idmove) | Move a person to another group | browser session only, the owner |
 
 ### GET /api/owner/apps
 
@@ -3737,6 +3741,35 @@ Replace a control key
 |---|---|---|---|---|
 | `app` | [`ControlApp`](#controlapp) | yes |  |  |
 
+### GET /api/owner/group-moves
+
+Moves between groups
+
+Every app and person moved between groups, newest first.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `moves` | array of object | yes |  |  |
+| `moves[].finished_at` | string (date-time) or null | yes |  |  |
+| `moves[].from_id` | integer | yes |  |  |
+| `moves[].from_iid` | string | yes |  |  |
+| `moves[].id` | integer | yes |  |  |
+| `moves[].kind` | string | yes |  | app or person. |
+| `moves[].name` | string | yes |  |  |
+| `moves[].note` | string | yes |  |  |
+| `moves[].parked` | integer | yes |  | Memberships parked in the source group, for an app. |
+| `moves[].started_at` | string (date-time) | yes |  |  |
+| `moves[].state` | string | yes |  | pending, done or failed. |
+| `moves[].to_id` | integer | yes |  |  |
+| `moves[].to_iid` | string | yes |  |  |
+
 ### GET /api/owner/groups
 
 Groups
@@ -3831,6 +3864,97 @@ Make an instance for the group in each chosen app, with the app's control key, a
 | `apps[].ok` | boolean | yes |  |  |
 | `apps[].project_id` | integer | no |  |  |
 | `apps[].scope` | string | no |  |  |
+
+### POST /api/owner/groups/{iid}/apps/{project_id}/move
+
+Move an app to another group
+
+Move one app's catalog entry to another group (see POST /api/owner/groups/{iid}/move). Members who moved there before keep it; the others' memberships are parked until they follow.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 410, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+| `project_id` | path | integer | yes | at least 1 | The app's project id in this group. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `dry_run` | boolean | no |  | Answer what would happen, and change nothing. |
+| `to_iid` | string | yes |  | The group to move to. |
+
+**Reply 200**: Success
+
+[`GroupMove`](#groupmove).
+
+### POST /api/owner/groups/{iid}/move
+
+Move apps and people to another group
+
+Move apps and accounts of this group to another, people first. An app's instance stays where it is; its catalog entry, key, icon and the memberships of people who move with it go to the target group, and the memberships of people who stay are parked until they follow. A person gets a new account there with the same name, role, password, PIN and two-factor, and a one-use login link; their old account and its credentials end. Refused, with nothing changed, for the owner seat, a service account, the group's last instance admin, a username or app address the target already has, or a full target. dry_run answers what would happen.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 410, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `dry_run` | boolean | no |  | Answer what would happen, and change nothing. |
+| `project_ids` | array of integer | no |  | Apps of this group to move. |
+| `to_iid` | string | yes |  | The group to move to. |
+| `user_ids` | array of integer | no |  | Accounts of this group to move. They move before the apps, so their memberships go with them. |
+
+**Reply 200**: Success
+
+[`GroupMove`](#groupmove).
+
+### POST /api/owner/groups/{iid}/people/{user_id}/move
+
+Move a person to another group
+
+Move one account to another group (see POST /api/owner/groups/{iid}/move), answered with its one-use login link there. Memberships on apps that moved there before come back.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 410, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+| `user_id` | path | integer | yes | at least 1 | The account's id in this group. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `dry_run` | boolean | no |  | Answer what would happen, and change nothing. |
+| `to_iid` | string | yes |  | The group to move to. |
+
+**Reply 200**: Success
+
+[`GroupMove`](#groupmove).
 
 ## Instances
 
@@ -4801,6 +4925,9 @@ Put accounts under one person. People they already belong to are merged into it.
 | `person.created_at` | string (date-time) | yes |  |  |
 | `person.display_name` | string | yes |  |  |
 | `person.id` | integer | yes |  |  |
+| `person.moved_from` | object or null | no |  |  |
+| `person.moved_from.id` | integer | yes |  |  |
+| `person.moved_from.iid` | string | yes |  |  |
 | `person.notes` | string | no |  |  |
 | `person.updated_at` | string (date-time) | yes |  |  |
 
@@ -4833,6 +4960,9 @@ Every account of from goes to into, with its notes, and from is deleted.
 | `person.created_at` | string (date-time) | yes |  |  |
 | `person.display_name` | string | yes |  |  |
 | `person.id` | integer | yes |  |  |
+| `person.moved_from` | object or null | no |  |  |
+| `person.moved_from.id` | integer | yes |  |  |
+| `person.moved_from.iid` | string | yes |  |  |
 | `person.notes` | string | no |  |  |
 | `person.updated_at` | string (date-time) | yes |  |  |
 
@@ -4921,6 +5051,9 @@ The name and notes the portal keeps for a person. Their accounts keep their own 
 | `person.created_at` | string (date-time) | yes |  |  |
 | `person.display_name` | string | yes |  |  |
 | `person.id` | integer | yes |  |  |
+| `person.moved_from` | object or null | no |  |  |
+| `person.moved_from.id` | integer | yes |  |  |
+| `person.moved_from.iid` | string | yes |  |  |
 | `person.notes` | string | no |  |  |
 | `person.updated_at` | string (date-time) | yes |  |  |
 
@@ -4966,6 +5099,9 @@ For someone from before the portal: make them an account here, put it under the 
 | `person.created_at` | string (date-time) | yes |  |  |
 | `person.display_name` | string | yes |  |  |
 | `person.id` | integer | yes |  |  |
+| `person.moved_from` | object or null | no |  |  |
+| `person.moved_from.id` | integer | yes |  |  |
+| `person.moved_from.iid` | string | yes |  |  |
 | `person.notes` | string | no |  |  |
 | `person.updated_at` | string (date-time) | yes |  |  |
 | `unlimited` | boolean | yes |  |  |
@@ -5448,7 +5584,43 @@ The shapes the routes above refer to by name.
 | `apps[].scope` | string | yes |  | The app instance's id, once checked. |
 | `iid` | string | yes |  |  |
 | `name` | string | yes |  |  |
+| `people` | array of object | yes |  | The group's accounts, without its owner seat and service accounts. |
+| `people[].disabled` | boolean | yes |  |  |
+| `people[].display_name` | string | yes |  |  |
+| `people[].role` | string | yes |  |  |
+| `people[].user_id` | integer | yes |  |  |
 | `status` | string | yes |  |  |
+
+### GroupMove
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `apps` | array of object | yes |  |  |
+| `apps[].base_url` | string | yes |  |  |
+| `apps[].members_moving` | array of string | yes |  |  |
+| `apps[].members_staying` | array of string | yes |  |  |
+| `apps[].name` | string | yes |  |  |
+| `apps[].new_project_id` | integer | no |  |  |
+| `apps[].project_id` | integer | yes |  |  |
+| `dry_run` | boolean | yes |  |  |
+| `from_iid` | string | yes |  |  |
+| `from_name` | string | yes |  |  |
+| `links` | array of object | yes |  | A one-use login link for each person moved, empty on a dry run. |
+| `links[].expires_at` | string (date-time) or null | yes |  | null when it never expires. |
+| `links[].expires_in_seconds` | integer | yes |  | 0 when it never expires. |
+| `links[].login_path` | string | yes |  | Path of the login link. A credential: treat it like a password. |
+| `links[].max_uses` | integer | yes |  | 0 when unlimited. |
+| `links[].name` | string | yes |  |  |
+| `links[].unlimited` | boolean | yes |  |  |
+| `links[].user_id` | integer | yes |  | The person's new id, in the target group. |
+| `people` | array of object | yes |  |  |
+| `people[].apps_kept` | array of string | yes |  |  |
+| `people[].apps_lost` | array of string | yes |  |  |
+| `people[].name` | string | yes |  |  |
+| `people[].new_user_id` | integer | no |  |  |
+| `people[].user_id` | integer | yes |  |  |
+| `to_iid` | string | yes |  |  |
+| `to_name` | string | yes |  |  |
 
 ### IPNames
 

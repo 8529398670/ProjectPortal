@@ -225,12 +225,22 @@ type groupAdmin struct {
 	DisplayName string `json:"display_name"`
 }
 
+// groupPerson is one account of a group that may move to another: never
+// its owner seat or a service account.
+type groupPerson struct {
+	UserID      uint64 `json:"user_id"`
+	DisplayName string `json:"display_name"`
+	Role        string `json:"role"`
+	Disabled    bool   `json:"disabled"`
+}
+
 type groupRow struct {
-	IID    string       `json:"iid"`
-	Name   string       `json:"name"`
-	Status string       `json:"status"`
-	Admins []groupAdmin `json:"admins" jsonschema_description:"The group's instance admins."`
-	Apps   []groupApp   `json:"apps" jsonschema_description:"The group's catalog."`
+	IID    string        `json:"iid"`
+	Name   string        `json:"name"`
+	Status string        `json:"status"`
+	Admins []groupAdmin  `json:"admins" jsonschema_description:"The group's instance admins."`
+	Apps   []groupApp    `json:"apps" jsonschema_description:"The group's catalog."`
+	People []groupPerson `json:"people" jsonschema_description:"The group's accounts, without its owner seat and service accounts."`
 }
 
 func ( groupRow ) APIName() ( name string ) { name = "Group"; return }
@@ -248,10 +258,11 @@ type groupsReply struct {
 func ( handlers *Handlers ) listGroups( c fiber.Ctx , in *apidoc.None ) ( reply *groupsReply , err error ) {
 	reply = &groupsReply{ Groups: []groupRow{} }
 	for _ , instance := range handlers.Instances.List() {
-		row := groupRow{ IID: instance.IID , Name: instance.Name , Status: instance.Status , Admins: []groupAdmin{} , Apps: []groupApp{} }
+		row := groupRow{ IID: instance.IID , Name: instance.Name , Status: instance.Status , Admins: []groupAdmin{} , Apps: []groupApp{} , People: []groupPerson{} }
 		if instance.Active() {
 			if store , release , acquire_err := handlers.Instances.Acquire( instance.IID ); acquire_err == nil {
 				row.Admins , row.Apps = groupContents( store )
+				row.People = groupPeople( store )
 				release()
 			}
 		}
@@ -276,6 +287,17 @@ func groupContents( store *db.Store ) ( admins []groupAdmin , apps []groupApp ) 
 				Health: project.Health , KeyStatus: project.KeyStatus,
 			} )
 		}
+	}
+	return
+}
+
+func groupPeople( store *db.Store ) ( people []groupPerson ) {
+	people = []groupPerson{}
+	users , err := models.ListUsers( store )
+	if err != nil { return }
+	for _ , user := range users {
+		if user.IsSeat() || user.IsService() { continue }
+		people = append( people , groupPerson{ UserID: user.ID , DisplayName: user.DisplayName , Role: user.Role , Disabled: user.Disabled() } )
 	}
 	return
 }

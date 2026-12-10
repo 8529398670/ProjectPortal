@@ -124,6 +124,9 @@ type User struct {
 	// this person is on (routes/theme_share.go). Off by choice: sharing is
 	// the default.
 	ThemeShareOff bool `json:"theme_share_off,omitempty"`
+	// MovedFrom is the account this one was moved from, in another group
+	// (group_move.go); nil for one made here.
+	MovedFrom *MovedFrom `json:"moved_from,omitempty"`
 }
 
 // Disabled is true for an account switched off, and for one whose expiry

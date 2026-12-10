@@ -73,6 +73,27 @@ app to take `instances` (one-way data move: back up first), then in each app's
 control session use Connect, and paste the control key into the portal's
 Control → Apps.
 
+### 2026-12-10, plan for the template: moving an app instance between groups
+The portal can now move an app from one group to another (Instances →
+Groups → Move…, `POST /api/owner/groups/{iid}/move`). It moves the catalog
+entry only: the app instance stays where it is, with its accounts and data,
+and the portal's key for it goes along unchanged. No app needs a change for
+that, but two loose ends remain on the app side:
+- **The instance keeps its old name.** An app instance moved from Default to
+  Family is still called "Default" inside the app. Fix: a control-key route
+  to rename an instance (`POST /api/owner/instances/{iid}/rename`, admin key
+  in the control scope), so the portal can rename it to the target group's
+  name after a move.
+- **The target group's admin is not the instance's admin.** The source
+  group's admin stays `instance_admin` in a moved app instance, and the new
+  group's admin is not. Fix: a control-key route to appoint an instance
+  admin in an instance (by account id, or by making the account with a
+  one-use link, like `POST /api/owner/instances` does for the first admin).
+  Until then, the owner does it in the app's own control session.
+
+Neither is urgent: moved people keep their accounts in the app, and the
+portal signs them in as before.
+
 ### 2026-11-28, plan to paste: `owner_sign_in`, the portal's owner is each app's owner
 Join and Open no longer make the portal's owner a "user" account of their own
 on each app. They sign the owner in as that app's owner. The portal calls

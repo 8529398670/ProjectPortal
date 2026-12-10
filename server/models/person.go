@@ -65,6 +65,9 @@ type Person struct {
 	Notes       string    `json:"notes,omitempty"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
+	// MovedFrom is the person this one was split off from, in another group,
+	// when their accounts moved there (group_move.go).
+	MovedFrom *MovedFrom `json:"moved_from,omitempty"`
 }
 
 // AccountLink puts an account under a person.

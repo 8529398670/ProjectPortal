@@ -1030,6 +1030,14 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Role: apidoc.Owner,
 		Errors: []int{ 400 , 403 , 404 },
 	} , handlers.returnToControl , handlers.Guard.RequireOwner )
+	apidoc.Mount( app , "GET" , "/api/owner/group-moves" , apidoc.Op{
+		Summary: "Moves between groups",
+		Description: "Every app and person moved between groups, newest first.",
+		Tag: "Groups",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 404 },
+	} , handlers.listGroupMoves , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
 	apidoc.Mount( app , "GET" , "/api/owner/groups" , apidoc.Op{
 		Summary: "Groups",
 		Description: "Every group (portal instance), with its instance admins and the apps in its catalog.",
@@ -1055,6 +1063,30 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Role: apidoc.Owner,
 		Errors: []int{ 400 , 403 , 404 , 409 , 410 },
 	} , handlers.addGroupApps , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "POST" , "/api/owner/groups/{iid}/apps/{project_id}/move" , apidoc.Op{
+		Summary: "Move an app to another group",
+		Description: "Move one app's catalog entry to another group (see POST /api/owner/groups/{iid}/move). Members who moved there before keep it; the others' memberships are parked until they follow.",
+		Tag: "Groups",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 403 , 404 , 409 , 410 },
+	} , handlers.moveGroupApp , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "POST" , "/api/owner/groups/{iid}/move" , apidoc.Op{
+		Summary: "Move apps and people to another group",
+		Description: "Move apps and accounts of this group to another, people first. An app's instance stays where it is; its catalog entry, key, icon and the memberships of people who move with it go to the target group, and the memberships of people who stay are parked until they follow. A person gets a new account there with the same name, role, password, PIN and two-factor, and a one-use login link; their old account and its credentials end. Refused, with nothing changed, for the owner seat, a service account, the group's last instance admin, a username or app address the target already has, or a full target. dry_run answers what would happen.",
+		Tag: "Groups",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 403 , 404 , 409 , 410 },
+	} , handlers.moveGroup , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "POST" , "/api/owner/groups/{iid}/people/{user_id}/move" , apidoc.Op{
+		Summary: "Move a person to another group",
+		Description: "Move one account to another group (see POST /api/owner/groups/{iid}/move), answered with its one-use login link there. Memberships on apps that moved there before come back.",
+		Tag: "Groups",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 403 , 404 , 409 , 410 },
+	} , handlers.moveGroupPerson , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
 	apidoc.Mount( app , "GET" , "/api/owner/instances" , apidoc.Op{
 		Summary: "Every instance",
 		Description: "Every instance, for the owner's session in control, or a service account's admin key in control (ProjectPortal's).",

@@ -297,7 +297,13 @@ const Api = {
   },
   addGroupApps( iid , appIDs ) {
     return this.post( "/api/owner/groups/" + encodeURIComponent( iid ) + "/apps" , { app_ids: appIDs } );
+  },  // Move apps and people to another group, people first. dryRun answers
+  // what would happen and changes nothing.
+  moveGroup( iid , toIID , projectIDs , userIDs , dryRun ) {
+    return this.post( "/api/owner/groups/" + encodeURIComponent( iid ) + "/move" ,
+      { to_iid: toIID , project_ids: projectIDs , user_ids: userIDs , dry_run: Boolean( dryRun ) } );
   },
+
 
   // The owner's Instances screen (spec 14-instances.md): the control
   // session's alone, a 404 to anyone else.

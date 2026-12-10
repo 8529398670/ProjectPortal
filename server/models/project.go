@@ -61,6 +61,9 @@ type Project struct {
 	// stored or rotated that key, for the key-rotation job.
 	KeyFacts     KeyFacts   `json:"key_facts,omitzero"`
 	KeyRotatedAt *time.Time `json:"key_rotated_at,omitempty"`
+	// MovedFrom is the entry this one was moved from, in another group
+	// (group_move.go); nil for one made here.
+	MovedFrom *MovedFrom `json:"moved_from,omitempty"`
 	SoftDelete
 }
 

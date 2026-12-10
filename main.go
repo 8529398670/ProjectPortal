@@ -35,6 +35,7 @@ import (
 	config "projectportal/server/config"
 	control "projectportal/server/control"
 	instances "projectportal/server/instances"
+	moves "projectportal/server/moves"
 	livereload "projectportal/server/livereload"
 	errorpage "projectportal/server/errorpage"
 	healthcheck "projectportal/server/healthcheck"
@@ -220,6 +221,12 @@ func run() ( err error ) {
 	static_server.NotFound = error_pages.NotFound( static_server.NotFound )
 
 	if err = bootstrap.EnsureFirstAdmin( manager , cfg , "Owner" ); err != nil { return }
+
+	// A move between groups that a stop cut short is finished, or marked
+	// failed with nothing changed, before anyone signs in. See server/moves.
+	if finished , failed , resume_err := moves.Resume( manager ); resume_err != nil || finished > 0 || failed > 0 {
+		log.Printf( "group moves resumed: %d finished, %d failed, error: %v" , finished , failed , resume_err )
+	}
 
 	// The running configuration. config.yaml can change while the server
 	// runs -- from the owner's Settings screen, or by hand -- and everything
