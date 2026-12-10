@@ -1,6 +1,6 @@
 # ProjectPortal API
 
-Every route this server answers, apart from the pages at /login/*, /join/* and /docs/*. Generated from the code by scripts/api_docs.sh: an app's own routes get their docs the same way, and a test fails until they do.
+Every route this server answers, apart from the pages at /login/*, /join/*, /i/{scope} and /docs/*. Generated from the code by scripts/api_docs.sh: an app's own routes get their docs the same way, and a test fails until they do.
 
 This file is generated: do not edit it. Change the docs next to the handlers and run `scripts/api_docs.sh`.
 
@@ -16,6 +16,8 @@ This file is generated: do not edit it. Change the docs next to the handlers and
 - [Owner](#owner)
 - [Monitoring](#monitoring)
 - [Catalog](#catalog)
+- [Groups](#groups)
+- [Instances](#instances)
 - [Manage project](#manage-project)
 - [People](#people)
 - [Projects](#projects)
@@ -39,9 +41,11 @@ An error reply is a JSON object whose `error` says what went wrong.
 | 403 | Not allowed, or a bad csrf_token. | [`Error`](#error) |
 | 404 | No such thing, or this feature is switched off. | [`Error`](#error) |
 | 409 | The record has moved on: an undo too late, or a stale edit. | [`Error`](#error) |
+| 410 | Gone for good: an instance that was deleted. | [`Error`](#error) |
+| 413 | Over a size or storage limit. | [`Error`](#error) |
 | 424 | Another app this one calls refused or did not answer; error says what it said. | [`Error`](#error) |
 | 429 | Too many requests. | [`Error`](#error) |
-| 503 | In maintenance mode. Retry-After says when to try again. | [`Maintenance`](#maintenance) |
+| 503 | In maintenance mode, or the instance is being restored. Retry-After says when to try again. | [`Maintenance`](#maintenance) |
 
 ## Account
 
@@ -1182,7 +1186,7 @@ Change when one of your keys expires
 
 Let one of your keys make keys
 
-Owner only, on one of your own admin-role keys. When on, the key may make keys for other accounts (never the owner's) through POST /api/admin/users/{user_id}/keys, list them, and revoke them. Each key it makes records it, and revoking or deleting this key revokes them all.
+The owner or an instance admin, on one of your own admin-role keys. When on, the key may make keys for other accounts (never the owner's) through POST /api/admin/users/{user_id}/keys, list them, and revoke them. Each key it makes records it, and revoking or deleting this key revokes them all.
 
 |  |  |
 |---|---|
@@ -1457,7 +1461,7 @@ Make a new account and its first login link, to hand to the person. role is admi
 |---|---|
 | Who may call | browser session or API key, admins |
 | MCP tool | [`admin_create_user`](mcp.md#admin_create_user) |
-| Errors | 400, 401, 403, 429, 503 |
+| Errors | 400, 401, 403, 409, 429, 503 |
 
 **Request body**
 
@@ -1617,7 +1621,7 @@ For someone who lost their device or their link: a fresh login link for their ac
 |---|---|
 | Who may call | browser session or API key, admins |
 | MCP tool | [`admin_reissue_login`](mcp.md#admin_reissue_login) |
-| Errors | 400, 401, 403, 404, 429, 503 |
+| Errors | 400, 401, 403, 404, 409, 429, 503 |
 
 **Parameters**
 
@@ -1647,7 +1651,7 @@ For someone who lost their device or their link: a fresh login link for their ac
 
 Rename someone
 
-Change another account's display name (1-80 characters). Only the owner renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name.
+Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name.
 
 |  |  |
 |---|---|
@@ -1741,7 +1745,7 @@ For an account that may be compromised: ends every session and voids its live lo
 
 Change an account's role
 
-Make an account an admin, an ordinary user, or a viewer, who may read but change nothing. Only the owner takes an admin's rights away; the owner is always an admin, and nobody changes their own role. Becoming an admin ends the account's sessions and live login link.
+Make an account an admin, an ordinary user, or a viewer, who may read but change nothing. Only the owner takes an admin's rights away; the owner is always an admin, and nobody changes their own role. Becoming an admin ends the account's sessions and live login link. Inside an instance, only the owner makes or unmakes an instance_admin, and an instance_admin may take an admin's rights away.
 
 |  |  |
 |---|---|
@@ -1760,7 +1764,7 @@ Make an account an admin, an ordinary user, or a viewer, who may read but change
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
-| `role` | string | yes | one of `admin`, `user`, `viewer` |  |
+| `role` | string | yes | one of `instance_admin`, `admin`, `user`, `viewer` |  |
 
 **Reply 200**: Success
 
@@ -1971,10 +1975,10 @@ Runs POST /api/admin/users/{user_id}/role once per item: items holds each one's 
 |---|---|---|---|---|
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
 | `items` | array of object | yes |  | One entry per thing to change: its id, and any field that differs from shared. |
-| `items[].role` | string | no | one of `admin`, `user`, `viewer` |  |
+| `items[].role` | string | no | one of `instance_admin`, `admin`, `user`, `viewer` |  |
 | `items[].user_id` | integer | yes | at least 1 | The account's id, from GET /api/admin/users (admin_list_users over MCP). |
 | `shared` | object | no |  | Fields every item gets, unless the item sets its own. |
-| `shared.role` | string | no | one of `admin`, `user`, `viewer` |  |
+| `shared.role` | string | no | one of `instance_admin`, `admin`, `user`, `viewer` |  |
 
 **Reply 200**: Success
 
@@ -2476,22 +2480,22 @@ Accounts matching a name
 |---|---|---|---|
 | GET | [`/api/owner/jobs`](#get-apiownerjobs) | Background jobs | browser session only, the owner |
 | POST | [`/api/owner/jobs/{name}/run`](#post-apiownerjobsnamerun) | Run a job now | browser session only, the owner |
-| GET | [`/api/owner/logs/days`](#get-apiownerlogsdays) | The days on record | browser session only, the owner |
-| GET | [`/api/owner/logs/days/{date}`](#get-apiownerlogsdaysdate) | One day's entries | browser session only, the owner |
+| GET | [`/api/owner/logs/days`](#get-apiownerlogsdays) | The days on record | browser session only, instance admins and the owner |
+| GET | [`/api/owner/logs/days/{date}`](#get-apiownerlogsdaysdate) | One day's entries | browser session only, instance admins and the owner |
 | POST | [`/api/owner/logs/days/{date}/delete`](#post-apiownerlogsdaysdatedelete) | Delete one day | browser session only, the owner |
-| GET | [`/api/owner/logs/days/{date}/download`](#get-apiownerlogsdaysdatedownload) | One day's entries as a file | browser session only, the owner |
-| GET | [`/api/owner/logs/ip-names`](#get-apiownerlogsip-names) | What the owner calls addresses | browser session only, the owner |
-| POST | [`/api/owner/logs/ip-names`](#post-apiownerlogsip-names) | Name an address or a range, or rename one | browser session only, the owner |
-| POST | [`/api/owner/logs/ip-names/delete`](#post-apiownerlogsip-namesdelete) | Take a name off an address or a range | browser session only, the owner |
+| GET | [`/api/owner/logs/days/{date}/download`](#get-apiownerlogsdaysdatedownload) | One day's entries as a file | browser session only, instance admins and the owner |
+| GET | [`/api/owner/logs/ip-names`](#get-apiownerlogsip-names) | What the owner calls addresses | browser session only, instance admins and the owner |
+| POST | [`/api/owner/logs/ip-names`](#post-apiownerlogsip-names) | Name an address or a range, or rename one | browser session only, instance admins and the owner |
+| POST | [`/api/owner/logs/ip-names/delete`](#post-apiownerlogsip-namesdelete) | Take a name off an address or a range | browser session only, instance admins and the owner |
 | POST | [`/api/owner/logs/prune`](#post-apiownerlogsprune) | Apply the retention rules now | browser session only, the owner |
-| GET | [`/api/owner/logs/stream`](#get-apiownerlogsstream) | New log entries as they happen | browser session only, the owner |
+| GET | [`/api/owner/logs/stream`](#get-apiownerlogsstream) | New log entries as they happen | browser session only, instance admins and the owner |
 | GET | [`/api/owner/portal`](#get-apiownerportal) | ProjectPortal's accounts | browser session only, the owner |
 | POST | [`/api/owner/portal/connect`](#post-apiownerportalconnect) | Connect ProjectPortal | browser session only, the owner |
 | POST | [`/api/owner/portal/disconnect`](#post-apiownerportaldisconnect) | Disconnect ProjectPortal | browser session only, the owner |
 | POST | [`/api/owner/portal/owner-sign-in`](#post-apiownerportalowner-sign-in) | Let ProjectPortal sign you in | browser session only, the owner |
 | GET | [`/api/owner/settings`](#get-apiownersettings) | config.yaml, as a form | browser session only, the owner |
 | POST | [`/api/owner/settings`](#post-apiownersettings) | Save settings | browser session only, the owner |
-| POST | [`/api/owner/users/{user_id}/password-access`](#post-apiownerusersuser_idpassword-access) | Allow or block an account's password | browser session only, the owner |
+| POST | [`/api/owner/users/{user_id}/password-access`](#post-apiownerusersuser_idpassword-access) | Allow or block an account's password | browser session only, instance admins and the owner |
 | POST | [`/api/portal/owner-login-link`](#post-apiportalowner-login-link) | A login link for the owner, for ProjectPortal | API key only, admins |
 
 ### GET /api/owner/jobs
@@ -2542,7 +2546,7 @@ The days on record
 
 |  |  |
 |---|---|
-| Who may call | browser session only, the owner |
+| Who may call | browser session only, instance admins and the owner |
 | Errors | 400, 404, 429, 503 |
 
 **Parameters**
@@ -2561,7 +2565,7 @@ One day's entries
 
 |  |  |
 |---|---|
-| Who may call | browser session only, the owner |
+| Who may call | browser session only, instance admins and the owner |
 | Errors | 400, 404, 429, 503 |
 
 **Parameters**
@@ -2610,7 +2614,7 @@ One day's entries as a file
 
 |  |  |
 |---|---|
-| Who may call | browser session only, the owner |
+| Who may call | browser session only, instance admins and the owner |
 | Errors | 400, 404, 429, 503 |
 
 **Parameters**
@@ -2629,7 +2633,7 @@ What the owner calls addresses
 
 |  |  |
 |---|---|
-| Who may call | browser session only, the owner |
+| Who may call | browser session only, instance admins and the owner |
 | Errors | 403, 404, 429, 503 |
 
 **Reply 200**: Success
@@ -2642,7 +2646,7 @@ Name an address or a range, or rename one
 
 |  |  |
 |---|---|
-| Who may call | browser session only, the owner |
+| Who may call | browser session only, instance admins and the owner |
 | Errors | 400, 403, 404, 429, 503 |
 
 **Request body**
@@ -2666,7 +2670,7 @@ Take a name off an address or a range
 
 |  |  |
 |---|---|
-| Who may call | browser session only, the owner |
+| Who may call | browser session only, instance admins and the owner |
 | Errors | 400, 403, 404, 429, 503 |
 
 **Request body**
@@ -2707,7 +2711,7 @@ New log entries as they happen
 
 |  |  |
 |---|---|
-| Who may call | browser session only, the owner |
+| Who may call | browser session only, instance admins and the owner |
 | Errors | 400, 404, 429, 503 |
 
 **Parameters**
@@ -2746,7 +2750,7 @@ Makes the service account named name (ProjectPortal when left out) if there is n
 |  |  |
 |---|---|
 | Who may call | browser session only, the owner |
-| Errors | 400, 403, 404, 429, 503 |
+| Errors | 400, 403, 404, 409, 429, 503 |
 
 **Request body**
 
@@ -2851,7 +2855,7 @@ Allow or block an account's password
 
 |  |  |
 |---|---|
-| Who may call | browser session only, the owner |
+| Who may call | browser session only, instance admins and the owner |
 | Errors | 400, 403, 404, 429, 503 |
 
 **Parameters**
@@ -3592,6 +3596,628 @@ Runs POST /api/admin/projects/{project_id}/access/{user_id} once per item: items
 **Reply 200**: Success
 
 [`BulkReply`](#bulkreply).
+
+## Groups
+
+| Method | Path | Summary | Who may call |
+|---|---|---|---|
+| GET | [`/api/owner/apps`](#get-apiownerapps) | Control apps | browser session only, the owner |
+| POST | [`/api/owner/apps`](#post-apiownerapps) | Add a control app | browser session only, the owner |
+| POST | [`/api/owner/apps/{app_id}/check`](#post-apiownerappsapp_idcheck) | Check a control app | browser session only, the owner |
+| POST | [`/api/owner/apps/{app_id}/delete`](#post-apiownerappsapp_iddelete) | Forget a control app | browser session only, the owner |
+| POST | [`/api/owner/apps/{app_id}/key`](#post-apiownerappsapp_idkey) | Replace a control key | browser session only, the owner |
+| GET | [`/api/owner/groups`](#get-apiownergroups) | Groups | browser session only, the owner |
+| POST | [`/api/owner/groups`](#post-apiownergroups) | Create a group | browser session only, the owner |
+| POST | [`/api/owner/groups/{iid}/apps`](#post-apiownergroupsiidapps) | Add apps to a group | browser session only, the owner |
+
+### GET /api/owner/apps
+
+Control apps
+
+Every app the portal holds a control key for: the key that lists and makes that app's instances.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `apps` | array of [`ControlApp`](#controlapp) | yes |  |  |
+
+### POST /api/owner/apps
+
+Add a control app
+
+Keep an app's control key: checked first (an admin key in the app's control scope, on an app that holds instances), never shown again.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 424, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `base_url` | string | yes | 1 to 500 characters |  |
+| `control_key` | string | yes | 1 to 500 characters | The key Connect made in the app's control scope (signed in there as its owner, not inside an instance). Checked first, never shown again. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `name` | string | yes | 1 to 80 characters |  |
+
+**Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `app` | [`ControlApp`](#controlapp) | yes |  |  |
+
+### POST /api/owner/apps/{app_id}/check
+
+Check a control app
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `app_id` | path | integer | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `app` | [`ControlApp`](#controlapp) | yes |  |  |
+
+### POST /api/owner/apps/{app_id}/delete
+
+Forget a control app
+
+Forget the app's control key here. Its instances, and each group's entry for them, stay. Revoke the key in the app too.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `app_id` | path | integer | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/apps/{app_id}/key
+
+Replace a control key
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 424, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `app_id` | path | integer | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `control_key` | string | yes | 1 to 500 characters |  |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `app` | [`ControlApp`](#controlapp) | yes |  |  |
+
+### GET /api/owner/groups
+
+Groups
+
+Every group (portal instance), with its instance admins and the apps in its catalog.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `groups` | array of [`Group`](#group) | yes |  |  |
+
+### POST /api/owner/groups
+
+Create a group
+
+Make a group: a portal instance and its first admin (answered with that admin's one-use login link), and an instance in each chosen app, made with the app's control key; each app's portal key goes into the group's catalog and the admin becomes the app instance's admin too.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `admin_name` | string | yes | 1 to 80 characters | The group's first admin. |
+| `app_ids` | array of integer | yes |  | Control apps to make an instance in for this group. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `name` | string | yes | 1 to 80 characters | The group's name, used for its portal instance and for the instance made in each app. |
+
+**Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `admin_user_id` | integer | yes |  |  |
+| `apps` | array of object | yes |  |  |
+| `apps[].admin_link` | string | no |  |  |
+| `apps[].app_id` | integer | yes |  |  |
+| `apps[].error` | string | no |  |  |
+| `apps[].name` | string | yes |  |  |
+| `apps[].ok` | boolean | yes |  |  |
+| `apps[].project_id` | integer | no |  |  |
+| `apps[].scope` | string | no |  |  |
+| `expires_at` | string (date-time) or null | yes |  | null when it never expires. |
+| `expires_in_seconds` | integer | yes |  | 0 when it never expires. |
+| `iid` | string | yes |  |  |
+| `login_path` | string | yes |  | Path of the login link. A credential: treat it like a password. |
+| `max_uses` | integer | yes |  | 0 when unlimited. |
+| `unlimited` | boolean | yes |  |  |
+
+### POST /api/owner/groups/{iid}/apps
+
+Add apps to a group
+
+Make an instance for the group in each chosen app, with the app's control key, and put it in the group's catalog. An app the group already has is refused (409).
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 410, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `admin_user_id` | integer | no |  |  |
+| `app_ids` | array of integer | yes |  |  |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `apps` | array of object | yes |  |  |
+| `apps[].admin_link` | string | no |  |  |
+| `apps[].app_id` | integer | yes |  |  |
+| `apps[].error` | string | no |  |  |
+| `apps[].name` | string | yes |  |  |
+| `apps[].ok` | boolean | yes |  |  |
+| `apps[].project_id` | integer | no |  |  |
+| `apps[].scope` | string | no |  |  |
+
+## Instances
+
+| Method | Path | Summary | Who may call |
+|---|---|---|---|
+| POST | [`/api/owner/control`](#post-apiownercontrol) | Go back to the Instances screen | browser session only, the owner |
+| GET | [`/api/owner/instances`](#get-apiownerinstances) | Every instance | browser session or API key, admins |
+| POST | [`/api/owner/instances`](#post-apiownerinstances) | Create an instance | browser session or API key, admins |
+| POST | [`/api/owner/instances/legacy-credentials/end`](#post-apiownerinstanceslegacy-credentialsend) | Stop credentials from before instances working | browser session only, the owner |
+| GET | [`/api/owner/instances/{iid}/accounts`](#get-apiownerinstancesiidaccounts) | An instance's accounts | browser session only, the owner |
+| POST | [`/api/owner/instances/{iid}/admins`](#post-apiownerinstancesiidadmins) | Appoint or remove an instance admin | browser session only, the owner |
+| POST | [`/api/owner/instances/{iid}/archive`](#post-apiownerinstancesiidarchive) | Archive an instance | browser session only, the owner |
+| POST | [`/api/owner/instances/{iid}/auth-overrides`](#post-apiownerinstancesiidauth-overrides) | Tighten sign-in for one instance | browser session only, the owner |
+| POST | [`/api/owner/instances/{iid}/enter`](#post-apiownerinstancesiidenter) | Go into an instance as its owner | browser session only, the owner |
+| POST | [`/api/owner/instances/{iid}/export`](#post-apiownerinstancesiidexport) | Download one instance | browser session only, the owner |
+| POST | [`/api/owner/instances/{iid}/limits`](#post-apiownerinstancesiidlimits) | Set an instance's limits | browser session only, the owner |
+| POST | [`/api/owner/instances/{iid}/rename`](#post-apiownerinstancesiidrename) | Rename an instance | browser session only, the owner |
+| POST | [`/api/owner/instances/{iid}/restore`](#post-apiownerinstancesiidrestore) | Bring an archived instance back | browser session only, the owner |
+| GET | [`/api/owner/storage`](#get-apiownerstorage) | The disk, and each instance's share | browser session only, the owner |
+
+### POST /api/owner/control
+
+Go back to the Instances screen
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `expires_at` | string (date-time) or null | yes |  | null when it never expires. |
+| `expires_in_seconds` | integer | yes |  | 0 when it never expires. |
+| `login_path` | string | yes |  | Path of the login link. A credential: treat it like a password. |
+| `max_uses` | integer | yes |  | 0 when unlimited. |
+| `unlimited` | boolean | yes |  |  |
+
+### GET /api/owner/instances
+
+Every instance
+
+Every instance, for the owner's session in control, or a service account's admin key in control (ProjectPortal's).
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | None, HTTP only: For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance. |
+| Errors | 401, 403, 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `instances` | array of [`Instance`](#instance) | yes |  |  |
+| `legacy_credentials` | boolean | yes |  | Links, keys and browsers from before instances still work in the instance they were moved into. |
+| `legacy_instance` | string | no |  | The instance they work in. |
+| `legacy_used_30d` | integer or null | no |  | How many of them were used in the last 30 days: sessions, keys and links, each counted once. Only while they still work. |
+
+### POST /api/owner/instances
+
+Create an instance
+
+Makes an instance and its first instance admin, and answers that admin's one-use login link. For the owner's session in control, or a service account's admin key in control (ProjectPortal's); a key also gets portal_key, an admin key for a service account of the same name inside the new instance, lasting as long as the calling key.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | None, HTTP only: For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance. |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `admin_name` | string | no | at most 80 characters | Name of its first instance admin. Defaults to Instance admin. |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `name` | string | yes | 1 to 80 characters | The instance's name. Only the owner sees it. |
+
+**Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `admin_user_id` | integer | yes |  |  |
+| `expires_at` | string (date-time) or null | yes |  | null when it never expires. |
+| `expires_in_seconds` | integer | yes |  | 0 when it never expires. |
+| `iid` | string | yes |  |  |
+| `login_path` | string | yes |  | Path of the login link. A credential: treat it like a password. |
+| `max_uses` | integer | yes |  | 0 when unlimited. |
+| `portal_key` | [`NewAPIKey`](#newapikey) or null | no |  | Only when a control key made the instance: an admin key, shown only now, for a service account of the same name inside it. |
+| `unlimited` | boolean | yes |  |  |
+
+### POST /api/owner/instances/legacy-credentials/end
+
+Stop credentials from before instances working
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### GET /api/owner/instances/{iid}/accounts
+
+An instance's accounts
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `users` | array of [`User`](#user) | yes |  |  |
+
+### POST /api/owner/instances/{iid}/admins
+
+Appoint or remove an instance admin
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `on` | boolean | yes |  | true makes the account an instance admin; false makes it an admin. |
+| `user_id` | integer | yes | at least 1 |  |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/instances/{iid}/archive
+
+Archive an instance
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 410, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/instances/{iid}/auth-overrides
+
+Tighten sign-in for one instance
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 410, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `api_keys_off` | boolean | no |  |  |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `invite_links_off` | boolean | no |  |  |
+| `passwords_off` | boolean | no |  |  |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/instances/{iid}/enter
+
+Go into an instance as its owner
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `expires_at` | string (date-time) or null | yes |  | null when it never expires. |
+| `expires_in_seconds` | integer | yes |  | 0 when it never expires. |
+| `login_path` | string | yes |  | Path of the login link. A credential: treat it like a password. |
+| `max_uses` | integer | yes |  | 0 when unlimited. |
+| `unlimited` | boolean | yes |  |  |
+
+### POST /api/owner/instances/{iid}/export
+
+Download one instance
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 410, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `include_key` | boolean | no |  | Put the instance's own key in the file, so it opens without this container. Never secret.key. |
+
+**Reply 200**: Success
+
+Text, as `application/gzip`.
+
+### POST /api/owner/instances/{iid}/limits
+
+Set an instance's limits
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 410, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `max_accounts` | integer | yes | at least 0 | Accounts allowed. 0 uses the server's default. |
+| `requests_per_minute` | integer | yes | at least 0 | Requests per minute. 0 uses the server's default. |
+| `storage_bytes` | integer | yes | at least 0 | File bytes allowed. 0 uses the server's default. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/instances/{iid}/rename
+
+Rename an instance
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 410, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `name` | string | yes | 1 to 80 characters |  |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/instances/{iid}/restore
+
+Bring an archived instance back
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 410, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### GET /api/owner/storage
+
+The disk, and each instance's share
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 404, 429, 503 |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `disk_free_bytes` | integer | no |  | Left out where the system will not say. |
+| `disk_total_bytes` | integer | no |  | Left out where the system will not say. |
+| `instances` | array of object | yes |  |  |
+| `instances[].bytes` | integer | yes |  | Everything in the instance's folder: database, files and log. |
+| `instances[].iid` | string | yes |  |  |
 
 ## Manage project
 
@@ -4682,7 +5308,7 @@ The shapes the routes above refer to by name.
 | `id` | string | yes |  |  |
 | `last_used_at` | string (date-time) | no |  |  |
 | `live` | boolean | yes |  |  |
-| `may_mint_keys` | boolean | yes |  | Whether this key may make keys for other accounts. Only the owner switches it on. |
+| `may_mint_keys` | boolean | yes |  | Whether this key may make keys for other accounts. Only the owner, or an instance admin on their own key, switches it on. |
 | `may_sign_in` | boolean | yes |  | Whether this key may make a login link for its own account. |
 | `minted_by_key` | string | yes |  | The key that made this one, or empty. Revoking that key revokes this one. |
 | `name` | string | yes |  |  |
@@ -4708,7 +5334,7 @@ The shapes the routes above refer to by name.
 | `id` | string | yes |  |  |
 | `last_used_at` | string (date-time) | no |  |  |
 | `live` | boolean | yes |  |  |
-| `may_mint_keys` | boolean | yes |  | Whether this key may make keys for other accounts. Only the owner switches it on. |
+| `may_mint_keys` | boolean | yes |  | Whether this key may make keys for other accounts. Only the owner, or an instance admin on their own key, switches it on. |
 | `may_sign_in` | boolean | yes |  | Whether this key may make a login link for its own account. |
 | `minted_by_key` | string | yes |  | The key that made this one, or empty. Revoking that key revokes this one. |
 | `name` | string | yes |  |  |
@@ -4768,7 +5394,8 @@ The shapes the routes above refer to by name.
 | `key.name` | string | yes |  |  |
 | `key.owner` | boolean | yes |  | The key is the app owner's own: it works, but should be a Connect key. |
 | `key.rotated_at` | string (date-time) or null | yes |  | When the portal last stored or rotated it. |
-| `key.warnings` | array of string | yes |  | owner_key, not_service, cannot_mint, expires_soon, expired. |
+| `key.scope` | string | yes |  | The app instance the key works in (its id); empty before contract 4. |
+| `key.warnings` | array of string | yes |  | owner_key, not_service, cannot_mint, expires_soon, expired, legacy_key. |
 | `key_set` | boolean | yes |  | Whether the portal holds an admin key for it. |
 | `key_status` | string | yes |  | ok, invalid, not_admin or missing, from the last check. |
 | `listed` | boolean | yes |  |  |
@@ -4780,6 +5407,22 @@ The shapes the routes above refer to by name.
 | `skill_commit` | string | yes |  | The template commit the app was last built from. |
 | `version` | string | yes |  | The app's version, from its last check. |
 
+### ControlApp
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `admin_sign_in` | boolean | yes |  |  |
+| `base_url` | string | yes |  |  |
+| `capabilities` | array of string | yes |  |  |
+| `check_note` | string | yes |  |  |
+| `checked_at` | string (date-time) or null | yes |  |  |
+| `contract` | integer | yes |  |  |
+| `health` | string | yes |  |  |
+| `id` | integer | yes |  |  |
+| `key_status` | string | yes |  | ok, invalid, not_control or missing. |
+| `name` | string | yes |  |  |
+| `version` | string | yes |  |  |
+
 ### Error
 
 | Field | Type | Required | Limits | Description |
@@ -4789,6 +5432,24 @@ The shapes the routes above refer to by name.
 | `field` | string | no |  | On a 400 about one field: its name. |
 | `request_id` | string | no |  | On a 5xx: the reference that finds this failure in the log. |
 
+### Group
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `admins` | array of object | yes |  | The group's instance admins. |
+| `admins[].display_name` | string | yes |  |  |
+| `admins[].user_id` | integer | yes |  |  |
+| `apps` | array of object | yes |  | The group's catalog. |
+| `apps[].base_url` | string | yes |  |  |
+| `apps[].health` | string | yes |  |  |
+| `apps[].key_status` | string | yes |  |  |
+| `apps[].name` | string | yes |  |  |
+| `apps[].project_id` | integer | yes |  |  |
+| `apps[].scope` | string | yes |  | The app instance's id, once checked. |
+| `iid` | string | yes |  |  |
+| `name` | string | yes |  |  |
+| `status` | string | yes |  |  |
+
 ### IPNames
 
 | Field | Type | Required | Limits | Description |
@@ -4797,6 +5458,25 @@ The shapes the routes above refer to by name.
 | `names[].created_at` | string (date-time) | yes |  |  |
 | `names[].name` | string | yes |  |  |
 | `names[].target` | string | yes |  |  |
+
+### Instance
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `accounts` | integer or null | yes |  | Accounts in the instance, its owner seat left out. null when it is not active. |
+| `archived_at` | string (date-time) or null | yes |  |  |
+| `auth_overrides` | object | yes |  |  |
+| `auth_overrides.api_keys_off` | boolean | no |  |  |
+| `auth_overrides.invite_links_off` | boolean | no |  |  |
+| `auth_overrides.passwords_off` | boolean | no |  |  |
+| `created_at` | string (date-time) | yes |  |  |
+| `iid` | string | yes |  |  |
+| `limits` | object | yes |  |  |
+| `limits.max_accounts` | integer | yes | at least 0 | Accounts allowed. 0 uses the server's default. |
+| `limits.requests_per_minute` | integer | yes | at least 0 | Requests per minute. 0 uses the server's default. |
+| `limits.storage_bytes` | integer | yes | at least 0 | File bytes allowed. 0 uses the server's default. |
+| `name` | string | yes |  |  |
+| `status` | string | yes |  |  |
 
 ### InviteLink
 
@@ -4862,7 +5542,7 @@ One of these:
 |---|---|---|---|---|
 | `days` | array of object | yes |  |  |
 | `dropped` | integer | yes |  |  |
-| `settings` | object | yes |  |  |
+| `settings` | object or null | yes |  | config.yaml's logs settings, for the owner only; null for an instance admin. |
 | `total_bytes` | integer | yes |  |  |
 
 ### LoginLink
@@ -4888,7 +5568,7 @@ One of these:
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
-| `account_role` | string | yes | one of `admin`, `user`, `viewer` |  |
+| `account_role` | string | yes | one of `instance_admin`, `admin`, `user`, `viewer` |  |
 | `announcement` | string | yes |  | server.announcement. Empty when there is none. |
 | `api_doc_url` | string | yes |  | Where to read the API reference as a page for people: config/api.md in app.repo, or /docs/api when there is no repo. |
 | `api_key_id` | string | no |  | API keys only. |
@@ -4896,7 +5576,7 @@ One of these:
 | `api_keys_enabled` | boolean | yes |  |  |
 | `auth` | string | yes |  |  |
 | `authenticated` | boolean | yes |  |  |
-| `capabilities` | array of string | yes |  | The optional parts of that contract this app has on now: viewer_role, account_expiry, key_minting, invite_links, key_sign_in, service_accounts, key_grants, error_codes, key_rotation, admin_sessions, owner_sign_in. |
+| `capabilities` | array of string | yes |  | The optional parts of that contract this app has on now: viewer_role, account_expiry, key_minting, invite_links, key_sign_in, service_accounts, key_grants, error_codes, key_rotation, admin_sessions, owner_sign_in, instances. |
 | `contract` | integer | yes |  | Which version of the portal contract this app speaks: the Portal contract section of the webserver skills' SKILL.md. |
 | `csrf_token` | string | no |  | Browser sessions only. |
 | `description` | string | yes |  | app.description. Empty when there is none. |
@@ -4904,10 +5584,13 @@ One of these:
 | `has_password` | boolean | yes |  |  |
 | `has_pin` | boolean | yes |  |  |
 | `id` | integer | yes |  |  |
+| `instance` | object or null | no |  | The instance this credential belongs to. Absent in control. |
+| `instance.id` | string | yes |  |  |
+| `instance.name` | string | no |  | The owner's name for it: for the owner only. |
 | `invite_links_enabled` | boolean | yes |  | Whether invite links are on. |
 | `is_owner` | boolean | yes |  |  |
 | `key` | [`MeKey`](#mekey) | no |  | API keys only: what this key may do. |
-| `kind` | string | yes | one of `person`, `service` | person, or service for an account that only has API keys and is never signed into (ProjectPortal's own). |
+| `kind` | string | yes | one of `person`, `service`, `owner` | person, or service for an account that only has API keys and is never signed into (ProjectPortal's own). |
 | `login_link` | [`LoginLink`](#loginlink) or null | yes |  | Your own live login link, or null. |
 | `logs_enabled` | boolean | yes |  |  |
 | `logs_ui_clicks` | boolean | yes |  |  |
@@ -4921,7 +5604,8 @@ One of these:
 | `password_blocked` | boolean | yes |  |  |
 | `passwords_enabled` | boolean | yes |  |  |
 | `repo` | string | yes |  | app.repo without a trailing / or .git: where the source lives. Empty when it is not set. |
-| `role` | string | yes | one of `admin`, `user`, `viewer` | The effective role: never higher than an API key's own. A viewer may read, and change nothing. |
+| `role` | string | yes | one of `instance_admin`, `admin`, `user`, `viewer` | The effective role: never higher than an API key's own. A viewer may read, and change nothing. |
+| `scope` | string | yes |  | c for the owner's control session, else the id of the instance this credential belongs to. |
 | `shortcuts` | map of string | yes |  | The keyboard shortcuts you changed, by action. Mod is Cmd on a Mac and Ctrl elsewhere. |
 | `show_about` | boolean | yes |  | app.show_about: whether the menu has About. |
 | `skill` | string | no |  | The webserver skill this app was scaffolded from (go-webserver or python-webserver), from its .skill-origin.yaml. Absent when that is not known. |
@@ -4969,7 +5653,7 @@ One of these:
 | `id` | string | yes |  |  |
 | `last_used_at` | string (date-time) | no |  |  |
 | `live` | boolean | yes |  |  |
-| `may_mint_keys` | boolean | yes |  | Whether this key may make keys for other accounts. Only the owner switches it on. |
+| `may_mint_keys` | boolean | yes |  | Whether this key may make keys for other accounts. Only the owner, or an instance admin on their own key, switches it on. |
 | `may_sign_in` | boolean | yes |  | Whether this key may make a login link for its own account. |
 | `minted_by_key` | string | yes |  | The key that made this one, or empty. Revoking that key revokes this one. |
 | `name` | string | yes |  |  |
@@ -5229,11 +5913,11 @@ One of these:
 | `expires_at` | string (date-time) or null | yes |  | When the account stops working, or null for never. |
 | `has_password` | boolean | yes |  |  |
 | `id` | integer | yes |  |  |
-| `kind` | string | yes | one of `person`, `service` | person, or service for an account with API keys only (ProjectPortal's own). |
+| `kind` | string | yes | one of `person`, `service`, `owner` | person; service for an account with API keys only (ProjectPortal's own); owner for the owner's own account in an instance. |
 | `login_link` | [`LoginLink`](#loginlink) or null | yes |  | The account's live login link, or null. |
 | `owner` | boolean | yes |  |  |
 | `password_blocked` | boolean | yes |  |  |
-| `role` | string | yes | one of `admin`, `user`, `viewer` |  |
+| `role` | string | yes | one of `instance_admin`, `admin`, `user`, `viewer` |  |
 | `two_factor` | boolean | yes |  |  |
 | `username` | string | yes |  | Empty until a password is set. |
 

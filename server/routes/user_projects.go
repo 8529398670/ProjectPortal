@@ -52,14 +52,14 @@ type userProjectsReply struct {
 //     mcp="admin_list_user_projects", read_only=True,
 // )
 func ( handlers *Handlers ) userProjects( c fiber.Ctx , in *userProjectsRequest ) ( reply *userProjectsReply , err error ) {
-	user , get_err := models.GetUser( handlers.Store , in.UserID )
+	user , get_err := models.GetUser( handlers.store( c ) , in.UserID )
 	if get_err != nil {
 		err = refuse( fiber.StatusNotFound , "no such user" )
 		return
 	}
-	projects , err := models.ListProjects( handlers.Store )
+	projects , err := models.ListProjects( handlers.store( c ) )
 	if err != nil { return }
-	memberships , err := models.MembershipsOf( handlers.Store , user.ID )
+	memberships , err := models.MembershipsOf( handlers.store( c ) , user.ID )
 	if err != nil { return }
 	query := strings.ToLower( strings.TrimSpace( in.Q ) )
 	rows := []userProjectRow{}

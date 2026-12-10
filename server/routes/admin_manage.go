@@ -31,6 +31,10 @@ const (
 	remoteRoleAdmin  = "admin"
 	remoteRoleUser   = "user"
 	remoteRoleViewer = "viewer"
+	// remoteRoleInstanceAdmin is a group admin's role in the group's app instances
+	// (contract v4): the portal signs them in only where the app lists
+	// instance_admin_sign_in.
+	remoteRoleInstanceAdmin = "instance_admin"
 )
 
 // capabilityNames words each capability for an admin reading why something
@@ -46,8 +50,8 @@ var capabilityNames = map[string]string{
 
 // managedProject is a project an admin is about to act on, with its admin
 // key opened.
-func ( handlers *Handlers ) managedProject( project_id uint64 ) ( project *models.Project , key string , refused error ) {
-	project , get_err := models.GetProject( handlers.Store , project_id )
+func ( handlers *Handlers ) managedProject( c fiber.Ctx , project_id uint64 ) ( project *models.Project , key string , refused error ) {
+	project , get_err := models.GetProject( handlers.store( c ) , project_id )
 	if get_err != nil {
 		refused = projectFieldsRefusal( get_err )
 		return
@@ -58,9 +62,9 @@ func ( handlers *Handlers ) managedProject( project_id uint64 ) ( project *model
 
 // needs refuses unless the project has capability. What was recorded may be
 // from before the app was upgraded, so a miss asks the app again first.
-func ( handlers *Handlers ) needs( project *models.Project , capability string ) ( refused error ) {
+func ( handlers *Handlers ) needs( c fiber.Ctx , project *models.Project , capability string ) ( refused error ) {
 	if remote.Has( project.Capabilities , capability ) { return }
-	if checked , check_err := portal.Check( handlers.Store , handlers.cfg().SecretKey , project ); check_err == nil {
+	if checked , check_err := portal.Check( handlers.store( c ) , handlers.cfg().SecretKey , project ); check_err == nil {
 		*project = *checked
 		if remote.Has( project.Capabilities , capability ) { return }
 	}
@@ -71,8 +75,8 @@ func ( handlers *Handlers ) needs( project *models.Project , capability string )
 
 // needsMinting is needs( key_minting ), and on an app that says what its
 // keys may do (key_grants), that the portal's key may make keys.
-func ( handlers *Handlers ) needsMinting( project *models.Project ) ( refused error ) {
-	if refused = handlers.needs( project , remote.CapKeyMinting ); refused != nil { return }
+func ( handlers *Handlers ) needsMinting( c fiber.Ctx , project *models.Project ) ( refused error ) {
+	if refused = handlers.needs( c , project , remote.CapKeyMinting ); refused != nil { return }
 	if mintingBlocked( project ) {
 		refused = refuse( fiber.StatusConflict , project.Name + ": the portal's key there may not make keys. In that app, Connect ProjectPortal again from the owner's API keys screen, and put the new key on the project here" )
 	}
@@ -86,11 +90,11 @@ func mintingBlocked( project *models.Project ) ( blocked bool ) {
 
 // roleAllowed checks a role for an account or key there; viewer only on an
 // app that has it.
-func ( handlers *Handlers ) roleAllowed( project *models.Project , role string ) ( refused error ) {
+func ( handlers *Handlers ) roleAllowed( c fiber.Ctx , project *models.Project , role string ) ( refused error ) {
 	switch role {
 	case remoteRoleAdmin , remoteRoleUser:
 	case remoteRoleViewer:
-		refused = handlers.needs( project , remote.CapViewerRole )
+		refused = handlers.needs( c , project , remote.CapViewerRole )
 	default:
 		refused = refuse( fiber.StatusBadRequest , "role must be admin, user or viewer" )
 	}
@@ -112,7 +116,7 @@ func adminRoleRefusal( c fiber.Ctx , role string ) ( refused error ) {
 // own key. Nobody does it to the owner, and only the owner to another admin,
 // the same as to their account here. what follows "cannot".
 func ( handlers *Handlers ) ladderOn( c fiber.Ctx , user_id uint64 , what string ) ( refused error ) {
-	if found := actOnRefusal( models.MayActOn( handlers.Store , security.UserFrom( c ).ID , user_id ) , what ); found != nil { refused = found }
+	if found := actOnRefusal( models.MayActOn( handlers.store( c ) , security.UserFrom( c ).ID , user_id ) , what ); found != nil { refused = found }
 	return
 }
 
@@ -156,24 +160,24 @@ type createdRemoteUserReply struct {
 //     mcp_note="Answers login_url: hand it to the person it is for (it works once, for 15 minutes).",
 // )
 func ( handlers *Handlers ) createRemoteUser( c fiber.Ctx , in *createRemoteUserRequest ) ( reply *createdRemoteUserReply , err error ) {
-	project , key , refused := handlers.managedProject( in.ProjectID )
+	project , key , refused := handlers.managedProject( c , in.ProjectID )
 	if refused != nil { return nil , refused }
 	role := strings.TrimSpace( in.Role )
 	if role == "" { role = remoteRoleUser }
 	if refused = adminRoleRefusal( c , role ); refused != nil { return nil , refused }
-	if refused = handlers.roleAllowed( project , role ); refused != nil { return nil , refused }
+	if refused = handlers.roleAllowed( c , project , role ); refused != nil { return nil , refused }
 	expires_at := expiryFrom( in.ExpiresInDays )
 	if expires_at != nil {
-		if refused = handlers.needs( project , remote.CapAccountExpiry ); refused != nil { return nil , refused }
+		if refused = handlers.needs( c , project , remote.CapAccountExpiry ); refused != nil { return nil , refused }
 	}
 	var member *models.User
 	if in.UserID != 0 {
-		user , user_err := models.GetUser( handlers.Store , in.UserID )
+		user , user_err := models.GetUser( handlers.store( c ) , in.UserID )
 		if user_err != nil {
 			err = refuse( fiber.StatusNotFound , "no such user" )
 			return
 		}
-		if existing , get_err := models.GetMembership( handlers.Store , user.ID , project.ID ); get_err == nil && existing.Active() {
+		if existing , get_err := models.GetMembership( handlers.store( c ) , user.ID , project.ID ); get_err == nil && existing.Active() {
 			err = refuse( fiber.StatusConflict , user.DisplayName + " is already on this project" )
 			return
 		}
@@ -183,13 +187,13 @@ func ( handlers *Handlers ) createRemoteUser( c fiber.Ctx , in *createRemoteUser
 	defer cancel()
 	name := strings.TrimSpace( in.DisplayName )
 	link , remote_err := remote.CreateUserAs( ctx , project.BaseURL , key , remote.NewAccount{ Name: name , Role: role , ExpiresAt: expires_at } )
-	if remote_err != nil { return nil , handlers.remoteRefusal( project , remote_err , true ) }
+	if remote_err != nil { return nil , handlers.remoteRefusal( c , project , remote_err , true ) }
 	if member != nil {
 		membership := models.Membership{
 			UserID: member.ID , ProjectID: project.ID , RemoteUserID: link.RemoteUserID , RemoteName: name ,
 			RemoteRole: role , RemoteExpiresAt: expires_at , Via: models.ViaJoined ,
 		}
-		if _ , err = models.AddMembership( handlers.Store , membership , true ); err != nil { return }
+		if _ , err = models.AddMembership( handlers.store( c ) , membership , true ); err != nil { return }
 		if err = handlers.allowMember( c , project.ID , member.ID ); err != nil { return }
 	}
 	handlers.audit( c , logs.KindAdmin , "project account made" , fiber.Map{
@@ -209,12 +213,12 @@ func ( handlers *Handlers ) createRemoteUser( c fiber.Ctx , in *createRemoteUser
 //         "Browser only: an API key gets 403 session_only.",
 // )
 func ( handlers *Handlers ) remoteLoginLink( c fiber.Ctx , in *remoteUserPath ) ( reply *projectLinkReply , err error ) {
-	project , key , refused := handlers.managedProject( in.ProjectID )
+	project , key , refused := handlers.managedProject( c , in.ProjectID )
 	if refused != nil { return nil , refused }
 	ctx , cancel := remoteContext()
 	defer cancel()
 	link , remote_err := remote.ReissueLogin( ctx , project.BaseURL , key , in.RemoteUserID )
-	if remote_err != nil { return nil , handlers.remoteRefusal( project , remote_err , true ) }
+	if remote_err != nil { return nil , handlers.remoteRefusal( c , project , remote_err , true ) }
 	handlers.audit( c , logs.KindAdmin , "project login link made" , fiber.Map{ "project_id": project.ID , "remote_user_id": in.RemoteUserID } )
 	reply = &projectLinkReply{ ProjectID: project.ID , LoginURL: link.URL }
 	return
@@ -235,15 +239,15 @@ type remoteRoleRequest struct {
 // )
 func ( handlers *Handlers ) setRemoteRole( c fiber.Ctx , in *remoteRoleRequest ) ( reply *okReply , err error ) {
 	if refused := adminRoleRefusal( c , in.Role ); refused != nil { return nil , refused }
-	project , key , refused := handlers.managedProject( in.ProjectID )
+	project , key , refused := handlers.managedProject( c , in.ProjectID )
 	if refused != nil { return nil , refused }
-	if refused = handlers.roleAllowed( project , in.Role ); refused != nil { return nil , refused }
+	if refused = handlers.roleAllowed( c , project , in.Role ); refused != nil { return nil , refused }
 	ctx , cancel := remoteContext()
 	defer cancel()
 	if remote_err := remote.SetRole( ctx , project.BaseURL , key , in.RemoteUserID , in.Role ); remote_err != nil {
-		return nil , handlers.remoteRefusal( project , remote_err , true )
+		return nil , handlers.remoteRefusal( c , project , remote_err , true )
 	}
-	err = models.SyncRemoteAccount( handlers.Store , project.ID , in.RemoteUserID , func( membership *models.Membership ) { membership.RemoteRole = in.Role } )
+	err = models.SyncRemoteAccount( handlers.store( c ) , project.ID , in.RemoteUserID , func( membership *models.Membership ) { membership.RemoteRole = in.Role } )
 	if err != nil { return }
 	handlers.audit( c , logs.KindAdmin , "project account role changed" , fiber.Map{ "project_id": project.ID , "remote_user_id": in.RemoteUserID , "role": in.Role } )
 	reply = &okReply{ Ok: true }
@@ -269,16 +273,16 @@ type remoteExpiryReply struct {
 //     mcp="admin_set_remote_expiry",
 // )
 func ( handlers *Handlers ) setRemoteExpiry( c fiber.Ctx , in *remoteExpiryRequest ) ( reply *remoteExpiryReply , err error ) {
-	project , key , refused := handlers.managedProject( in.ProjectID )
+	project , key , refused := handlers.managedProject( c , in.ProjectID )
 	if refused != nil { return nil , refused }
-	if refused = handlers.needs( project , remote.CapAccountExpiry ); refused != nil { return nil , refused }
+	if refused = handlers.needs( c , project , remote.CapAccountExpiry ); refused != nil { return nil , refused }
 	expires_at := expiryFrom( in.ExpiresInDays )
 	ctx , cancel := remoteContext()
 	defer cancel()
 	if remote_err := remote.SetExpiry( ctx , project.BaseURL , key , in.RemoteUserID , expires_at ); remote_err != nil {
-		return nil , handlers.remoteRefusal( project , remote_err , true )
+		return nil , handlers.remoteRefusal( c , project , remote_err , true )
 	}
-	err = models.SyncRemoteAccount( handlers.Store , project.ID , in.RemoteUserID , func( membership *models.Membership ) { membership.RemoteExpiresAt = expires_at } )
+	err = models.SyncRemoteAccount( handlers.store( c ) , project.ID , in.RemoteUserID , func( membership *models.Membership ) { membership.RemoteExpiresAt = expires_at } )
 	if err != nil { return }
 	handlers.audit( c , logs.KindAdmin , "project account expiry set" , fiber.Map{ "project_id": project.ID , "remote_user_id": in.RemoteUserID , "expires_in_days": in.ExpiresInDays } )
 	reply = &remoteExpiryReply{ Ok: true , ExpiresAt: expires_at }
@@ -298,12 +302,12 @@ type remoteDisabledRequest struct {
 //     mcp="admin_set_remote_disabled",
 // )
 func ( handlers *Handlers ) setRemoteDisabled( c fiber.Ctx , in *remoteDisabledRequest ) ( reply *okReply , err error ) {
-	project , key , refused := handlers.managedProject( in.ProjectID )
+	project , key , refused := handlers.managedProject( c , in.ProjectID )
 	if refused != nil { return nil , refused }
 	ctx , cancel := remoteContext()
 	defer cancel()
 	if remote_err := remote.SetDisabled( ctx , project.BaseURL , key , in.RemoteUserID , in.Disabled ); remote_err != nil {
-		return nil , handlers.remoteRefusal( project , remote_err , true )
+		return nil , handlers.remoteRefusal( c , project , remote_err , true )
 	}
 	handlers.audit( c , logs.KindAdmin , "project account disabled changed" , fiber.Map{ "project_id": project.ID , "remote_user_id": in.RemoteUserID , "disabled": in.Disabled } )
 	reply = &okReply{ Ok: true }
@@ -319,12 +323,12 @@ func ( handlers *Handlers ) setRemoteDisabled( c fiber.Ctx , in *remoteDisabledR
 //     mcp="admin_revoke_remote_access", destructive=True,
 // )
 func ( handlers *Handlers ) revokeRemoteAccess( c fiber.Ctx , in *remoteUserPath ) ( reply *okReply , err error ) {
-	project , key , refused := handlers.managedProject( in.ProjectID )
+	project , key , refused := handlers.managedProject( c , in.ProjectID )
 	if refused != nil { return nil , refused }
 	ctx , cancel := remoteContext()
 	defer cancel()
 	if remote_err := remote.RevokeAccess( ctx , project.BaseURL , key , in.RemoteUserID ); remote_err != nil {
-		return nil , handlers.remoteRefusal( project , remote_err , true )
+		return nil , handlers.remoteRefusal( c , project , remote_err , true )
 	}
 	handlers.audit( c , logs.KindAdmin , "project account access revoked" , fiber.Map{ "project_id": project.ID , "remote_user_id": in.RemoteUserID } )
 	reply = &okReply{ Ok: true }
@@ -341,14 +345,14 @@ func ( handlers *Handlers ) revokeRemoteAccess( c fiber.Ctx , in *remoteUserPath
 //     mcp="admin_delete_remote_user", destructive=True,
 // )
 func ( handlers *Handlers ) deleteRemoteUser( c fiber.Ctx , in *remoteUserPath ) ( reply *okReply , err error ) {
-	project , key , refused := handlers.managedProject( in.ProjectID )
+	project , key , refused := handlers.managedProject( c , in.ProjectID )
 	if refused != nil { return nil , refused }
 	ctx , cancel := remoteContext()
 	defer cancel()
 	if remote_err := remote.DeleteUser( ctx , project.BaseURL , key , in.RemoteUserID ); remote_err != nil {
-		return nil , handlers.remoteRefusal( project , remote_err , true )
+		return nil , handlers.remoteRefusal( c , project , remote_err , true )
 	}
-	if _ , err = models.ForgetRemoteAccount( handlers.Store , project.ID , in.RemoteUserID ); err != nil { return }
+	if _ , err = models.ForgetRemoteAccount( handlers.store( c ) , project.ID , in.RemoteUserID ); err != nil { return }
 	handlers.audit( c , logs.KindAdmin , "project account deleted" , fiber.Map{ "project_id": project.ID , "remote_user_id": in.RemoteUserID } )
 	reply = &okReply{ Ok: true }
 	return
@@ -368,13 +372,13 @@ type remoteInviteLinksReply struct {
 //     mcp="admin_list_remote_invite_links", read_only=True,
 // )
 func ( handlers *Handlers ) remoteInviteLinks( c fiber.Ctx , in *projectIDPath ) ( reply *remoteInviteLinksReply , err error ) {
-	project , key , refused := handlers.managedProject( in.ProjectID )
+	project , key , refused := handlers.managedProject( c , in.ProjectID )
 	if refused != nil { return nil , refused }
-	if refused = handlers.needs( project , remote.CapInviteLinks ); refused != nil { return nil , refused }
+	if refused = handlers.needs( c , project , remote.CapInviteLinks ); refused != nil { return nil , refused }
 	ctx , cancel := remoteContext()
 	defer cancel()
 	links , remote_err := remote.ListInviteLinks( ctx , project.BaseURL , key )
-	if remote_err != nil { return nil , handlers.remoteRefusal( project , remote_err , true ) }
+	if remote_err != nil { return nil , handlers.remoteRefusal( c , project , remote_err , true ) }
 	reply = &remoteInviteLinksReply{ InviteLinks: links }
 	return
 }
@@ -401,20 +405,20 @@ type createdRemoteInviteReply struct {
 //     mcp_note="Answers join_url: hand it out; it is shown only once.",
 // )
 func ( handlers *Handlers ) createRemoteInvite( c fiber.Ctx , in *createRemoteInviteRequest ) ( reply *createdRemoteInviteReply , err error ) {
-	project , key , refused := handlers.managedProject( in.ProjectID )
+	project , key , refused := handlers.managedProject( c , in.ProjectID )
 	if refused != nil { return nil , refused }
-	if refused = handlers.needs( project , remote.CapInviteLinks ); refused != nil { return nil , refused }
+	if refused = handlers.needs( c , project , remote.CapInviteLinks ); refused != nil { return nil , refused }
 	role := in.Role
 	if role == "" { role = remoteRoleUser }
 	if role == remoteRoleViewer {
-		if refused = handlers.needs( project , remote.CapViewerRole ); refused != nil { return nil , refused }
+		if refused = handlers.needs( c , project , remote.CapViewerRole ); refused != nil { return nil , refused }
 	}
 	ctx , cancel := remoteContext()
 	defer cancel()
 	url , remote_err := remote.CreateInviteLink( ctx , project.BaseURL , key , remote.NewInviteLink{
 		Label: strings.TrimSpace( in.Label ) , MaxUses: in.MaxUses , Days: in.Days , Role: role ,
 	} )
-	if remote_err != nil { return nil , handlers.remoteRefusal( project , remote_err , true ) }
+	if remote_err != nil { return nil , handlers.remoteRefusal( c , project , remote_err , true ) }
 	handlers.audit( c , logs.KindAdmin , "project invite link made" , fiber.Map{ "project_id": project.ID , "max_uses": in.MaxUses , "days": in.Days , "role": role } )
 	reply = &createdRemoteInviteReply{ JoinURL: url }
 	return
@@ -433,12 +437,12 @@ type remoteInvitePath struct {
 //     mcp="admin_revoke_remote_invite_link", destructive=True,
 // )
 func ( handlers *Handlers ) revokeRemoteInvite( c fiber.Ctx , in *remoteInvitePath ) ( reply *okReply , err error ) {
-	project , key , refused := handlers.managedProject( in.ProjectID )
+	project , key , refused := handlers.managedProject( c , in.ProjectID )
 	if refused != nil { return nil , refused }
 	ctx , cancel := remoteContext()
 	defer cancel()
 	if remote_err := remote.RevokeInviteLink( ctx , project.BaseURL , key , in.LinkID ); remote_err != nil {
-		return nil , handlers.remoteRefusal( project , remote_err , true )
+		return nil , handlers.remoteRefusal( c , project , remote_err , true )
 	}
 	handlers.audit( c , logs.KindAdmin , "project invite link revoked" , fiber.Map{ "project_id": project.ID , "link_id": in.LinkID } )
 	reply = &okReply{ Ok: true }
@@ -460,13 +464,13 @@ type remoteKeysReply struct {
 //     mcp="admin_list_remote_keys", read_only=True,
 // )
 func ( handlers *Handlers ) remoteKeys( c fiber.Ctx , in *remoteUserPath ) ( reply *remoteKeysReply , err error ) {
-	project , key , refused := handlers.managedProject( in.ProjectID )
+	project , key , refused := handlers.managedProject( c , in.ProjectID )
 	if refused != nil { return nil , refused }
-	if refused = handlers.needsMinting( project ); refused != nil { return nil , refused }
+	if refused = handlers.needsMinting( c , project ); refused != nil { return nil , refused }
 	ctx , cancel := remoteContext()
 	defer cancel()
 	keys , remote_err := remote.ListUserKeys( ctx , project.BaseURL , key , in.RemoteUserID )
-	if remote_err != nil { return nil , handlers.remoteRefusal( project , remote_err , true ) }
+	if remote_err != nil { return nil , handlers.remoteRefusal( c , project , remote_err , true ) }
 	reply = &remoteKeysReply{ Keys: keys }
 	return
 }
@@ -487,16 +491,16 @@ type mintRemoteKeyRequest struct {
 //         "no higher than the account's, and revoking the portal's admin key there revokes it too.",
 // )
 func ( handlers *Handlers ) mintRemoteKey( c fiber.Ctx , in *mintRemoteKeyRequest ) ( reply *remote.MintedKey , err error ) {
-	project , key , refused := handlers.managedProject( in.ProjectID )
+	project , key , refused := handlers.managedProject( c , in.ProjectID )
 	if refused != nil { return nil , refused }
-	if refused = handlers.needsMinting( project ); refused != nil { return nil , refused }
-	if refused = handlers.roleAllowed( project , in.Role ); refused != nil { return nil , refused }
+	if refused = handlers.needsMinting( c , project ); refused != nil { return nil , refused }
+	if refused = handlers.roleAllowed( c , project , in.Role ); refused != nil { return nil , refused }
 	ctx , cancel := remoteContext()
 	defer cancel()
 	minted , remote_err := remote.MintKey( ctx , project.BaseURL , key , in.RemoteUserID , remote.NewKey{
 		Name: strings.TrimSpace( in.Name ) , Role: in.Role , ExpiresInDays: in.ExpiresInDays ,
 	} )
-	if remote_err != nil { return nil , handlers.remoteRefusal( project , remote_err , true ) }
+	if remote_err != nil { return nil , handlers.remoteRefusal( c , project , remote_err , true ) }
 	handlers.audit( c , logs.KindAdmin , "project api key made" , fiber.Map{
 		"project_id": project.ID , "remote_user_id": in.RemoteUserID , "key_id": minted.ID , "role": in.Role , "expires_in_days": in.ExpiresInDays ,
 	} )
@@ -518,13 +522,13 @@ type remoteKeyPath struct {
 //     mcp="admin_revoke_remote_key", destructive=True,
 // )
 func ( handlers *Handlers ) revokeRemoteKey( c fiber.Ctx , in *remoteKeyPath ) ( reply *okReply , err error ) {
-	project , key , refused := handlers.managedProject( in.ProjectID )
+	project , key , refused := handlers.managedProject( c , in.ProjectID )
 	if refused != nil { return nil , refused }
-	if refused = handlers.needsMinting( project ); refused != nil { return nil , refused }
+	if refused = handlers.needsMinting( c , project ); refused != nil { return nil , refused }
 	ctx , cancel := remoteContext()
 	defer cancel()
 	if remote_err := remote.RevokeKey( ctx , project.BaseURL , key , in.KeyID ); remote_err != nil {
-		return nil , handlers.remoteRefusal( project , remote_err , true )
+		return nil , handlers.remoteRefusal( c , project , remote_err , true )
 	}
 	handlers.audit( c , logs.KindAdmin , "project api key revoked" , fiber.Map{ "project_id": project.ID , "key_id": in.KeyID } )
 	reply = &okReply{ Ok: true }
@@ -543,9 +547,9 @@ const (
 // project as they come off it: keep it, disable it, or end its sessions,
 // links and keys. An own-key membership the portal did not make, or one with
 // no account recorded, has nothing for the portal's key to act on.
-func ( handlers *Handlers ) actOnRemoteAccount( membership *models.Membership , on_project string ) ( err error ) {
+func ( handlers *Handlers ) actOnRemoteAccount( c fiber.Ctx , membership *models.Membership , on_project string ) ( err error ) {
 	if on_project == "" || on_project == onProjectKeep || membership.RemoteUserID == 0 { return }
-	project , key , refused := handlers.managedProject( membership.ProjectID )
+	project , key , refused := handlers.managedProject( c , membership.ProjectID )
 	if refused != nil { return refused }
 	ctx , cancel := remoteContext()
 	defer cancel()
@@ -558,7 +562,7 @@ func ( handlers *Handlers ) actOnRemoteAccount( membership *models.Membership , 
 	default:
 		return refuse( fiber.StatusBadRequest , "on_project must be keep, disable or revoke" )
 	}
-	if remote_err != nil { err = handlers.remoteRefusal( project , remote_err , true ) }
+	if remote_err != nil { err = handlers.remoteRefusal( c , project , remote_err , true ) }
 	return
 }
 
@@ -591,7 +595,7 @@ type projectAccountsReply struct {
 //     mcp="admin_act_on_project_accounts", destructive=True,
 // )
 func ( handlers *Handlers ) actOnProjectAccounts( c fiber.Ctx , in *projectAccountsRequest ) ( reply *projectAccountsReply , err error ) {
-	if _ , get_err := models.GetUser( handlers.Store , in.UserID ); get_err != nil {
+	if _ , get_err := models.GetUser( handlers.store( c ) , in.UserID ); get_err != nil {
 		err = refuse( fiber.StatusNotFound , "no such user" )
 		return
 	}
@@ -600,14 +604,14 @@ func ( handlers *Handlers ) actOnProjectAccounts( c fiber.Ctx , in *projectAccou
 		err = refuse( fiber.StatusBadRequest , "on_project must be disable or revoke" )
 		return
 	}
-	memberships , err := models.MembershipsOf( handlers.Store , in.UserID )
+	memberships , err := models.MembershipsOf( handlers.store( c ) , in.UserID )
 	if err != nil { return }
 	reply = &projectAccountsReply{ Results: []projectAccountResult{} }
 	for project_id , membership := range memberships {
 		if membership.RemoteUserID == 0 { continue }
 		result := projectAccountResult{ ProjectID: project_id , Ok: true }
-		if project , get_err := models.GetProject( handlers.Store , project_id ); get_err == nil { result.Name = project.Name }
-		if act_err := handlers.actOnRemoteAccount( membership , in.OnProject ); act_err != nil {
+		if project , get_err := models.GetProject( handlers.store( c ) , project_id ); get_err == nil { result.Name = project.Name }
+		if act_err := handlers.actOnRemoteAccount( c , membership , in.OnProject ); act_err != nil {
 			result.Ok , result.Error = false , act_err.Error()
 		}
 		reply.Results = append( reply.Results , result )

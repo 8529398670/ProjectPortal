@@ -25,10 +25,53 @@ Every project in the catalog must serve these (see `server/remote/remote.go`):
 | `GET  /api/admin/users` | matching portal people to existing accounts | admin |
 | `POST /api/account/login-link` | Open with someone's own key | own key, with Sign-in links on |
 | `POST /api/portal/owner-login-link` | Join/Open for the portal's owner, as the app's owner (`owner_sign_in`) | admin (service account, owner opted in) |
+| `GET  /api/owner/instances` | Control → Apps: list an app's instances (v4, `instances`) | control key |
+| `POST /api/owner/instances` | creating a group: make the app instance, get its `portal_key` (v4) | control key |
+| `POST /api/admin/users/{id}/reissue-login` on an `instance_admin` | Open for a group's admin (`instance_admin_sign_in`) | the control-made portal key |
 
 If an app falls out of sync (Check now shows a refused key, or Join/Open answers
 424, which the portal used to send as 502), check it against this table first. The usual fix is the `webserver-upgrade`
 skill run in that app.
+
+### 2026-12-10, plan to paste: contract v4, groups (one isolated portal per group)
+The portal is taking the `instances` upgrade itself. Each group (Family,
+School) becomes a portal instance with its own people and catalog. Creating a
+group from the portal's control scope does this:
+- it makes a same-named instance in each app the owner ticks (`POST
+  /api/owner/instances` with that app's control key);
+- it stores the reply's `portal_key` in the group's catalog;
+- the group's first admin becomes `instance_admin` in every one of those app
+  instances.
+
+Two template changes are needed first:
+- **`instance_admin_sign_in`.** The control-made portal account may reissue
+  login links for instance admins.
+- **`owner_sign_in` on for control-made accounts.**
+
+The full brief is in `PROMPT-portal-contract-v4.md`: paste it into a session in
+`~/.claude/skills`. It also asks that session to fix a test gap:
+`TestTheSpecSaysWhoMayCallEachRoute` turns away the owner's person key on the
+control-key-only instance routes.
+
+**Done on the portal side (not yet deployed):**
+- **Took `instances`** (go-webserver 9b49a22 → cf6336d). The portal's jobs run
+  per group. The join locks and the icon cache are keyed by group.
+- **`server/remote` reads v4.** It reads `scope` and `instance` from
+  `/api/me`, and has `ListInstances`, `CreateInstance` and the new refusal
+  codes.
+- **Key checks.**
+  - A control key pasted into a group's catalog is refused.
+  - A two-part key on a v4 app is flagged `legacy_key`.
+- **Control → Apps and Groups** are on the owner's Instances screen
+  (`/api/owner/apps*`, `/api/owner/groups*`).
+- **Open for a group's admin** needs the app to list
+  `instance_admin_sign_in`. Until it does, Open answers 409 saying so.
+
+Deploying it moves the portal's live data one way: today's people and catalog
+become the first group. Back up first. After that lands, run `webserver-upgrade` in each catalog
+app to take `instances` (one-way data move: back up first), then in each app's
+control session use Connect, and paste the control key into the portal's
+Control → Apps.
 
 ### 2026-11-28, plan to paste: `owner_sign_in`, the portal's owner is each app's owner
 Join and Open no longer make the portal's owner a "user" account of their own

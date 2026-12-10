@@ -29,6 +29,7 @@ import (
 	http "net/http"
 	net_url "net/url"
 	strconv "strconv"
+	strings "strings"
 	time "time"
 )
 
@@ -78,6 +79,13 @@ const (
 	CodeConflict         = "conflict"
 	CodeRateLimited      = "rate_limited"
 	CodeForbidden        = "forbidden"
+	// Contract v4 (instances).
+	CodeInstanceFull    = "instance_full"
+	CodeInstanceQuota   = "instance_quota"
+	CodeInstanceOffline = "instance_offline"
+	CodeInstancePurged  = "instance_purged"
+	CodeOwnerSeat       = "owner_seat"
+	CodeTwoFactorNeeded = "two_factor_needed"
 )
 
 // CodeOf is err's refusal code, or "" when it has none.
@@ -114,6 +122,27 @@ type Me struct {
 	Skill       string    `json:"skill"`
 	SkillCommit string    `json:"skill_commit"`
 	Key         *KeyGrant `json:"key"`
+	// Contract v4. Scope is "c" for control (a control key) or the app
+	// instance's id; Instance is that instance ({id}, plus name for the
+	// owner's seat). Both are empty on an app from before instances.
+	Scope    string        `json:"scope"`
+	Instance *InstanceInfo `json:"instance"`
+}
+
+// InstanceInfo is /api/me's "instance".
+type InstanceInfo struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// ScopeControl is /api/me's scope for a control key.
+const ScopeControl = "c"
+
+// InControl is a control key: it may list and create instances, and acts
+// on nothing inside one.
+func ( me *Me ) InControl() ( result bool ) {
+	result = me != nil && me.Scope == ScopeControl
+	return
 }
 
 // KeyGrant is /api/me's "key": the calling key and what it may do.
@@ -127,7 +156,11 @@ type KeyGrant struct {
 }
 
 // KindService is a service account's kind: the portal's own account.
-const KindService = "service"
+// KindOwner is the owner's seat inside an app instance (contract v4).
+const (
+	KindService = "service"
+	KindOwner   = "owner"
+)
 
 // User is one account as GET /api/admin/users lists it.
 type User struct {
@@ -254,6 +287,18 @@ func codeText( status int , code string , field string , said string ) ( result 
 		result = "the project is asking the portal to slow down: try again in a minute"
 	case CodeForbidden:
 		result = "the project refused this: " + said
+	case CodeInstanceFull:
+		result = "that app instance is at its account limit: raise it on the app's Instances screen"
+	case CodeInstanceQuota:
+		result = "that app instance is at its storage limit"
+	case CodeInstanceOffline:
+		result = "that app instance is being restored: try again in a minute"
+	case CodeInstancePurged:
+		result = "that app instance was deleted for good"
+	case CodeOwnerSeat:
+		result = "that is the owner's seat in the app instance: it has no login link, password or two-factor of its own"
+	case CodeTwoFactorNeeded:
+		result = "the app's owner must turn on two-factor sign-in there first"
 	case "":
 		return
 	default:
@@ -385,5 +430,61 @@ func toLink( base_url string , reply *loginLink ) ( link *Link , err error ) {
 		return
 	}
 	link = &Link{ URL: base_url + reply.LoginPath , RemoteUserID: reply.UserID }
+	return
+}
+
+// Instance is one app instance as GET /api/owner/instances lists it.
+type Instance struct {
+	IID       string     `json:"iid"`
+	Name      string     `json:"name"`
+	Status    string     `json:"status"`
+	Accounts  int        `json:"accounts"`
+	CreatedAt time.Time  `json:"created_at"`
+	ArchivedAt *time.Time `json:"archived_at,omitempty"`
+}
+
+type instancesPage struct {
+	Instances []Instance `json:"instances"`
+}
+
+// ListInstances is the app's instances, with a control key (contract v4).
+func ListInstances( ctx context.Context , base_url string , control_key string ) ( list []Instance , err error ) {
+	page := instancesPage{}
+	if err = call( ctx , base_url , control_key , http.MethodGet , "/api/owner/instances" , nil , &page ); err != nil { return }
+	list = page.Instances
+	if list == nil { list = []Instance{} }
+	return
+}
+
+// NewInstance is what POST /api/owner/instances answers a control key.
+type NewInstance struct {
+	IID         string `json:"iid"`
+	AdminUserID uint64 `json:"admin_user_id"`
+	LoginPath   string `json:"login_path"`
+	PortalKey   *struct {
+		ID         string `json:"id"`
+		Credential string `json:"credential"`
+	} `json:"portal_key"`
+	// AdminLink is base_url + login_path: the first instance admin's
+	// one-use link.
+	AdminLink string `json:"-"`
+}
+
+// CreateInstance makes an instance on the app with a control key. The app
+// makes its first instance admin (admin_name) and a service account of the
+// portal's inside it, whose key comes back as PortalKey (INST-33).
+func CreateInstance( ctx context.Context , base_url string , control_key string , name string , admin_name string ) ( made *NewInstance , err error ) {
+	reply := &NewInstance{}
+	body := map[string]any{ "name": name }
+	if admin_name != "" { body[ "admin_name" ] = admin_name }
+	if err = call( ctx , base_url , control_key , http.MethodPost , "/api/owner/instances" , body , reply ); err != nil { return }
+	if reply.IID == "" || reply.PortalKey == nil || reply.PortalKey.Credential == "" {
+		err = &Error{ Message: "the app made the instance but sent back no key for the portal: it needs the webserver-upgrade (instances)" }
+		return
+	}
+	if strings.HasPrefix( reply.LoginPath , "/login/" ) {
+		reply.AdminLink = strings.TrimRight( base_url , "/" ) + reply.LoginPath
+	}
+	made = reply
 	return
 }

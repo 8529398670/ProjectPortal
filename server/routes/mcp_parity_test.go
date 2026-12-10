@@ -134,6 +134,10 @@ func TestTheSpecSaysWhoMayCallEachRoute( t *testing.T ) {
 		if operation.Path == "/api/keys/self/rotate" && response.StatusCode == fiber.StatusOK { fixture.adminKey = reply.Credential }
 		refused := ( response.StatusCode == fiber.StatusForbidden && strings.Contains( reply.Error , "requires a signed-in session" ) ) ||
 			( response.StatusCode == fiber.StatusNotFound && reply.Error == "not_found" )
+		// Listing and creating instances take a control key: a service
+		// account's admin key in control (INST-33). The walk's key is the
+		// owner's own person key, which those routes rightly turn away.
+		if operation.Path == "/api/owner/instances" { refused = false }
 		if operation.KeyOK && refused {
 			problems = append( problems , name + ": config/api.json lists apiKey, but a key is turned away" )
 		}

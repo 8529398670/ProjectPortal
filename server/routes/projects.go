@@ -11,6 +11,7 @@ import (
 
 	fiber "github.com/gofiber/fiber/v3"
 
+	apidoc "projectportal/server/apidoc"
 	db "projectportal/server/db"
 	logs "projectportal/server/logs"
 	models "projectportal/server/models"
@@ -106,9 +107,9 @@ type listProjectsReply struct {
 // )
 func ( handlers *Handlers ) listProjects( c fiber.Ctx , in *listProjectsRequest ) ( reply *listProjectsReply , err error ) {
 	actor := security.ActorFrom( c )
-	projects , err := models.ListProjects( handlers.Store )
+	projects , err := models.ListProjects( handlers.store( c ) )
 	if err != nil { return }
-	memberships , err := models.MembershipsOf( handlers.Store , actor.User.ID )
+	memberships , err := models.MembershipsOf( handlers.store( c ) , actor.User.ID )
 	if err != nil { return }
 	query := strings.ToLower( strings.TrimSpace( in.Q ) )
 	cards := []projectCard{}
@@ -138,7 +139,7 @@ func cardMatches( card projectCard , query string ) ( result bool ) {
 // the same answer as one that does not exist.
 func ( handlers *Handlers ) visibleProject( c fiber.Ctx , project_id uint64 ) ( project *models.Project , refused error ) {
 	actor := security.ActorFrom( c )
-	project , err := models.GetProject( handlers.Store , project_id )
+	project , err := models.GetProject( handlers.store( c ) , project_id )
 	if err != nil || models.CanSee( actor.User.ID , actor.IsAdmin() , project ) == false {
 		project , refused = nil , refuse( fiber.StatusNotFound , "no such project" )
 	}
@@ -159,14 +160,21 @@ func ( handlers *Handlers ) adminKeyOf( project *models.Project ) ( key string ,
 
 // remoteRefusal turns a project's failure into the caller's 424, saying what
 // the project said, and notes a key it no longer takes.
-func ( handlers *Handlers ) remoteRefusal( project *models.Project , cause error , admin_key bool ) ( refused error ) {
+func ( handlers *Handlers ) remoteRefusal( c fiber.Ctx , project *models.Project , cause error , admin_key bool ) ( refused error ) {
 	var remote_err *remote.Error
 	if errors.As( cause , &remote_err ) == false {
 		refused = cause
 		return
 	}
 	if admin_key && remote_err.Unauthorized() {
-		_ , _ = models.RecordCheck( handlers.Store , project.ID , models.HealthUp , models.KeyInvalid , remote_err.Message )
+		_ , _ = models.RecordCheck( handlers.store( c ) , project.ID , models.HealthUp , models.KeyInvalid , remote_err.Message )
+	}
+	// An app instance being restored is a wait, not a failure: say so with
+	// 503, which every route may answer. A purged one stays a 424, worded
+	// by remote.codeText.
+	if remote_err.Code == remote.CodeInstanceOffline {
+		refused = refuse( fiber.StatusServiceUnavailable , project.Name + ": " + remote_err.Message ).coded( apidoc.CodeInstanceOffline )
+		return
 	}
 	refused = refuse( fiber.StatusFailedDependency , project.Name + ": " + remote_err.Message )
 	return
@@ -211,19 +219,19 @@ func ( handlers *Handlers ) joinProject( c fiber.Ctx , in *projectIDPath ) ( rep
 // expires_at (nil: never). A returning member keeps the account they had,
 // as it was.
 func ( handlers *Handlers ) joinAs( c fiber.Ctx , project *models.Project , user *models.User , with_link bool , role string , expires_at *time.Time ) ( reply *projectLinkReply , err error ) {
-	lock_key := [2]uint64{ user.ID , project.ID }
+	lock_key := handlers.store( c ).Scope() + ":" + strconv.FormatUint( user.ID , 10 ) + ":" + strconv.FormatUint( project.ID , 10 )
 	if _ , busy := joinLocks.LoadOrStore( lock_key , true ); busy {
 		err = refuse( fiber.StatusConflict , "already joining this project" )
 		return
 	}
 	defer joinLocks.Delete( lock_key )
 
-	existing , get_err := models.GetMembership( handlers.Store , user.ID , project.ID )
+	existing , get_err := models.GetMembership( handlers.store( c ) , user.ID , project.ID )
 	if get_err == nil && existing.Active() {
 		err = refuse( fiber.StatusConflict , "already on this project" )
 		return
 	}
-	if handlers.isOwner( user.ID ) {
+	if handlers.isOwner( c , user.ID ) {
 		// The owner is the owner on every app, never an account made for them.
 		if with_link == false {
 			err = refuse( fiber.StatusConflict , "the owner joins projects themself, as each one's owner" )
@@ -249,13 +257,13 @@ func ( handlers *Handlers ) joinAs( c fiber.Ctx , project *models.Project , user
 		link , remote_err = remote.CreateUserAs( ctx , project.BaseURL , key , remote.NewAccount{ Name: user.DisplayName , Role: role , ExpiresAt: expires_at } )
 		if link != nil { membership.RemoteUserID = link.RemoteUserID }
 	}
-	if remote_err != nil { return nil , handlers.remoteRefusal( project , remote_err , true ) }
-	if _ , err = models.AddMembership( handlers.Store , membership , true ); err != nil { return }
+	if remote_err != nil { return nil , handlers.remoteRefusal( c , project , remote_err , true ) }
+	if _ , err = models.AddMembership( handlers.store( c ) , membership , true ); err != nil { return }
 	handlers.audit( c , logs.KindAdmin , "project joined" , fiber.Map{ "project_id": project.ID , "user_id": user.ID , "remote_user_id": membership.RemoteUserID } )
 	reply = &projectLinkReply{ ProjectID: project.ID }
 	if with_link {
 		reply.LoginURL = link.URL
-		_ = models.MarkOpened( handlers.Store , user.ID , project.ID )
+		_ = models.MarkOpened( handlers.store( c ) , user.ID , project.ID )
 	}
 	return
 }
@@ -291,12 +299,12 @@ func ( handlers *Handlers ) openProject( c fiber.Ctx , in *projectIDPath ) ( rep
 	project , refused := handlers.visibleProject( c , in.ProjectID )
 	if refused != nil { return nil , refused }
 	user := security.UserFrom( c )
-	membership , get_err := models.GetMembership( handlers.Store , user.ID , project.ID )
+	membership , get_err := models.GetMembership( handlers.store( c ) , user.ID , project.ID )
 	if get_err != nil || membership.Active() == false {
 		err = refuse( fiber.StatusConflict , "you are not on this project yet: join it first" )
 		return
 	}
-	if membership.PersonalKey == "" && handlers.isOwner( user.ID ) {
+	if membership.PersonalKey == "" && handlers.isOwner( c , user.ID ) {
 		reply , err = handlers.openAsOwner( c , project , user , membership )
 		return
 	}
@@ -305,6 +313,10 @@ func ( handlers *Handlers ) openProject( c fiber.Ctx , in *projectIDPath ) ( rep
 	var link *remote.Link
 	var remote_err error
 	used_admin_key := membership.PersonalKey == ""
+	if used_admin_key && membership.RemoteRole == remoteRoleInstanceAdmin && remote.Has( project.Capabilities , remote.CapInstanceAdminSignIn ) == false {
+		err = refuse( fiber.StatusConflict , project.Name + ": you are this group's admin there, and the app cannot sign its instance admins in from the portal yet: it needs the webserver-upgrade (instance_admin_sign_in). Until then, sign in on the app itself." )
+		return
+	}
 	if used_admin_key {
 		key , key_refused := handlers.adminKeyOf( project )
 		if key_refused != nil { return nil , key_refused }
@@ -315,8 +327,8 @@ func ( handlers *Handlers ) openProject( c fiber.Ctx , in *projectIDPath ) ( rep
 		link , remote_err = remote.OwnLoginLink( ctx , project.BaseURL , key )
 	}
 	if remote_err != nil && used_admin_key == false { remote_err = keyMayNotSignIn( project , remote_err ) }
-	if remote_err != nil { return nil , handlers.remoteRefusal( project , remote_err , used_admin_key ) }
-	_ = models.MarkOpened( handlers.Store , user.ID , project.ID )
+	if remote_err != nil { return nil , handlers.remoteRefusal( c , project , remote_err , used_admin_key ) }
+	_ = models.MarkOpened( handlers.store( c ) , user.ID , project.ID )
 	handlers.audit( c , logs.KindAuth , "project sign-in link made" , fiber.Map{ "project_id": project.ID , "own_key": used_admin_key == false } )
 	reply = &projectLinkReply{ ProjectID: project.ID , LoginURL: link.URL }
 	return
@@ -336,13 +348,13 @@ func ( handlers *Handlers ) markOpened( c fiber.Ctx , in *projectIDPath ) ( repl
 	project , refused := handlers.visibleProject( c , in.ProjectID )
 	if refused != nil { return nil , refused }
 	user := security.UserFrom( c )
-	membership , get_err := models.GetMembership( handlers.Store , user.ID , project.ID )
+	membership , get_err := models.GetMembership( handlers.store( c ) , user.ID , project.ID )
 	if get_err != nil || membership.Active() == false {
 		err = refuse( fiber.StatusConflict , "you are not on this project yet: join it first" )
 		return
 	}
-	if err = models.MarkOpened( handlers.Store , user.ID , project.ID ); err != nil { return }
-	if membership , err = models.GetMembership( handlers.Store , user.ID , project.ID ); err != nil { return }
+	if err = models.MarkOpened( handlers.store( c ) , user.ID , project.ID ); err != nil { return }
+	if membership , err = models.GetMembership( handlers.store( c ) , user.ID , project.ID ); err != nil { return }
 	reply = &membershipReply{ Project: newProjectCard( handlers.cfg().SecretKey , project , membership ) }
 	return
 }
@@ -399,14 +411,14 @@ func ( handlers *Handlers ) setOwnKey( c fiber.Ctx , in *ownKeyRequest ) ( reply
 	defer cancel()
 	key := strings.TrimSpace( in.Key )
 	me , remote_err := remote.CheckKey( ctx , project.BaseURL , key )
-	if remote_err != nil { return nil , handlers.remoteRefusal( project , remote_err , false ) }
+	if remote_err != nil { return nil , handlers.remoteRefusal( c , project , remote_err , false ) }
 	sealed , err := models.SealRemoteKey( handlers.cfg().SecretKey , key )
 	if err != nil { return }
-	existing , get_err := models.GetMembership( handlers.Store , user.ID , project.ID )
+	existing , get_err := models.GetMembership( handlers.store( c ) , user.ID , project.ID )
 	membership := models.Membership{ UserID: user.ID , ProjectID: project.ID , Via: models.ViaOwnKey }
 	if get_err == nil && existing.Active() { membership = *existing }
 	membership.PersonalKey , membership.RemoteName , membership.RemoteRole = sealed , me.DisplayName , me.Role
-	if _ , err = models.AddMembership( handlers.Store , membership , true ); err != nil { return }
+	if _ , err = models.AddMembership( handlers.store( c ) , membership , true ); err != nil { return }
 	handlers.audit( c , logs.KindAdmin , "own project key attached" , fiber.Map{ "project_id": project.ID , "remote_user_id": me.ID } )
 	reply = &ownKeyReply{ Ok: true , RemoteName: me.DisplayName , RemoteRole: me.Role }
 	return
@@ -424,7 +436,7 @@ func ( handlers *Handlers ) setOwnKey( c fiber.Ctx , in *ownKeyRequest ) ( reply
 func ( handlers *Handlers ) removeOwnKey( c fiber.Ctx , in *projectIDPath ) ( reply *okReply , err error ) {
 	if _ , refused := handlers.visibleProject( c , in.ProjectID ); refused != nil { return nil , refused }
 	user := security.UserFrom( c )
-	if _ , err = models.SetPersonalKey( handlers.Store , user.ID , in.ProjectID , "" ); errors.Is( err , db.ErrNotFound ) {
+	if _ , err = models.SetPersonalKey( handlers.store( c ) , user.ID , in.ProjectID , "" ); errors.Is( err , db.ErrNotFound ) {
 		err = refuse( fiber.StatusNotFound , "you have no key on this project" )
 		return
 	}
@@ -445,7 +457,7 @@ type membershipReply struct {
 
 // membershipChanged answers a change to the caller's membership: the card as
 // it is now, or the refusal the change ran into.
-func ( handlers *Handlers ) membershipChanged( project_id uint64 , membership *models.Membership , cause error ) ( reply *membershipReply , err error ) {
+func ( handlers *Handlers ) membershipChanged( c fiber.Ctx , project_id uint64 , membership *models.Membership , cause error ) ( reply *membershipReply , err error ) {
 	switch {
 	case errors.Is( cause , db.ErrNotFound ):
 		err = refuse( fiber.StatusConflict , "you are not on this project" )
@@ -463,7 +475,7 @@ func ( handlers *Handlers ) membershipChanged( project_id uint64 , membership *m
 		err = cause
 		return
 	}
-	project , err := models.GetProject( handlers.Store , project_id )
+	project , err := models.GetProject( handlers.store( c ) , project_id )
 	if err != nil { return }
 	reply = &membershipReply{ Project: newProjectCard( handlers.cfg().SecretKey , project , membership ) }
 	return
@@ -478,8 +490,8 @@ func ( handlers *Handlers ) membershipChanged( project_id uint64 , membership *m
 // )
 func ( handlers *Handlers ) favoriteProject( c fiber.Ctx , in *favoriteRequest ) ( reply *membershipReply , err error ) {
 	if _ , refused := handlers.visibleProject( c , in.ProjectID ); refused != nil { return nil , refused }
-	membership , cause := models.SetFavorite( handlers.Store , security.UserFrom( c ).ID , in.ProjectID , in.Favorite )
-	reply , err = handlers.membershipChanged( in.ProjectID , membership , cause )
+	membership , cause := models.SetFavorite( handlers.store( c ) , security.UserFrom( c ).ID , in.ProjectID , in.Favorite )
+	reply , err = handlers.membershipChanged( c , in.ProjectID , membership , cause )
 	return
 }
 
@@ -497,8 +509,8 @@ type tagsRequest struct {
 // )
 func ( handlers *Handlers ) tagProject( c fiber.Ctx , in *tagsRequest ) ( reply *membershipReply , err error ) {
 	if _ , refused := handlers.visibleProject( c , in.ProjectID ); refused != nil { return nil , refused }
-	membership , cause := models.SetTags( handlers.Store , security.UserFrom( c ).ID , in.ProjectID , in.Tags )
-	reply , err = handlers.membershipChanged( in.ProjectID , membership , cause )
+	membership , cause := models.SetTags( handlers.store( c ) , security.UserFrom( c ).ID , in.ProjectID , in.Tags )
+	reply , err = handlers.membershipChanged( c , in.ProjectID , membership , cause )
 	return
 }
 
@@ -514,7 +526,7 @@ func ( handlers *Handlers ) tagProject( c fiber.Ctx , in *tagsRequest ) ( reply 
 // )
 func ( handlers *Handlers ) leaveProject( c fiber.Ctx , in *projectIDPath ) ( reply *okReply , err error ) {
 	if _ , refused := handlers.visibleProject( c , in.ProjectID ); refused != nil { return nil , refused }
-	if err = models.LeaveProject( handlers.Store , security.UserFrom( c ).ID , in.ProjectID ); errors.Is( err , db.ErrNotFound ) {
+	if err = models.LeaveProject( handlers.store( c ) , security.UserFrom( c ).ID , in.ProjectID ); errors.Is( err , db.ErrNotFound ) {
 		err = refuse( fiber.StatusConflict , "you are not on this project" )
 		return
 	}
@@ -533,14 +545,14 @@ func ( handlers *Handlers ) leaveProject( c fiber.Ctx , in *projectIDPath ) ( re
 // )
 func ( handlers *Handlers ) restoreMembership( c fiber.Ctx , in *projectIDPath ) ( reply *membershipReply , err error ) {
 	if _ , refused := handlers.visibleProject( c , in.ProjectID ); refused != nil { return nil , refused }
-	membership , cause := models.UndoLeave( handlers.Store , security.UserFrom( c ).ID , in.ProjectID )
-	reply , err = handlers.membershipChanged( in.ProjectID , membership , cause )
+	membership , cause := models.UndoLeave( handlers.store( c ) , security.UserFrom( c ).ID , in.ProjectID )
+	reply , err = handlers.membershipChanged( c , in.ProjectID , membership , cause )
 	return
 }
 
 // isOwner is whether user_id is this portal's owner.
-func ( handlers *Handlers ) isOwner( user_id uint64 ) ( result bool ) {
-	owner_id , err := models.OwnerID( handlers.Store )
+func ( handlers *Handlers ) isOwner( c fiber.Ctx , user_id uint64 ) ( result bool ) {
+	owner_id , err := models.OwnerID( handlers.store( c ) )
 	result = err == nil && owner_id != 0 && owner_id == user_id
 	return
 }
@@ -559,7 +571,7 @@ func ownerSignInOff( project *models.Project , why string ) ( refused *refusal )
 // project's owner through the portal's own key: the project's owner_sign_in,
 // or the key itself when it is the owner's (one from before Connect).
 // Without either it is ownerSignInOff, never an account made for them.
-func ( handlers *Handlers ) ownerLink( project *models.Project ) ( link *remote.Link , refused error ) {
+func ( handlers *Handlers ) ownerLink( c fiber.Ctx , project *models.Project ) ( link *remote.Link , refused error ) {
 	key , refused := handlers.adminKeyOf( project )
 	if refused != nil { return }
 	ctx , cancel := remoteContext()
@@ -579,21 +591,21 @@ func ( handlers *Handlers ) ownerLink( project *models.Project ) ( link *remote.
 		// Switched off there, or the portal's key may not.
 		return nil , ownerSignInOff( project , said.Message )
 	}
-	if remote_err != nil { return nil , handlers.remoteRefusal( project , remote_err , true ) }
+	if remote_err != nil { return nil , handlers.remoteRefusal( c , project , remote_err , true ) }
 	return
 }
 
 // joinAsOwner is Join for the portal's owner: on as the project's owner. A
 // membership they left earlier is put back, pointed at the owner.
 func ( handlers *Handlers ) joinAsOwner( c fiber.Ctx , project *models.Project , user *models.User , existing *models.Membership ) ( reply *projectLinkReply , err error ) {
-	link , refused := handlers.ownerLink( project )
+	link , refused := handlers.ownerLink( c , project )
 	if refused != nil { return nil , refused }
 	membership := models.Membership{ UserID: user.ID , ProjectID: project.ID }
 	if existing != nil { membership = *existing }
 	membership.LeftAt , membership.Via , membership.RemoteExpiresAt = nil , models.ViaOwner , nil
 	membership.RemoteUserID , membership.RemoteName , membership.RemoteRole = link.RemoteUserID , user.DisplayName , remoteRoleAdmin
-	if _ , err = models.AddMembership( handlers.Store , membership , true ); err != nil { return }
-	_ = models.MarkOpened( handlers.Store , user.ID , project.ID )
+	if _ , err = models.AddMembership( handlers.store( c ) , membership , true ); err != nil { return }
+	_ = models.MarkOpened( handlers.store( c ) , user.ID , project.ID )
 	handlers.audit( c , logs.KindAdmin , "project joined as its owner" , fiber.Map{ "project_id": project.ID , "user_id": user.ID , "remote_user_id": link.RemoteUserID } )
 	reply = &projectLinkReply{ ProjectID: project.ID , LoginURL: link.URL }
 	return
@@ -604,15 +616,15 @@ func ( handlers *Handlers ) joinAsOwner( c fiber.Ctx , project *models.Project ,
 // portal made for them) moves onto the owner; that account stays on the
 // project, unused, for an admin there to remove.
 func ( handlers *Handlers ) openAsOwner( c fiber.Ctx , project *models.Project , user *models.User , membership *models.Membership ) ( reply *projectLinkReply , err error ) {
-	link , refused := handlers.ownerLink( project )
+	link , refused := handlers.ownerLink( c , project )
 	if refused != nil { return nil , refused }
 	if membership.Via != models.ViaOwner || membership.RemoteUserID != link.RemoteUserID {
 		moved := *membership
 		moved.Via , moved.RemoteUserID , moved.RemoteName , moved.RemoteRole , moved.RemoteExpiresAt = models.ViaOwner , link.RemoteUserID , user.DisplayName , remoteRoleAdmin , nil
-		if _ , err = models.AddMembership( handlers.Store , moved , true ); err != nil { return }
+		if _ , err = models.AddMembership( handlers.store( c ) , moved , true ); err != nil { return }
 		handlers.audit( c , logs.KindAdmin , "project moved onto its owner" , fiber.Map{ "project_id": project.ID , "from_remote_user_id": membership.RemoteUserID , "remote_user_id": link.RemoteUserID } )
 	}
-	_ = models.MarkOpened( handlers.Store , user.ID , project.ID )
+	_ = models.MarkOpened( handlers.store( c ) , user.ID , project.ID )
 	handlers.audit( c , logs.KindAuth , "project sign-in link made" , fiber.Map{ "project_id": project.ID , "as_owner": true } )
 	reply = &projectLinkReply{ ProjectID: project.ID , LoginURL: link.URL }
 	return
@@ -633,7 +645,7 @@ func ( handlers *Handlers ) showProjectIcon( c fiber.Ctx ) ( err error ) {
 	if parse_err != nil || project_id == 0 { return notFound( c , "no such project" ) }
 	project , refused := handlers.visibleProject( c , project_id )
 	if refused != nil || project.IconHash == "" { return notFound( c , "no such icon" ) }
-	icon , get_err := models.GetProjectIcon( handlers.Store , project.ID )
+	icon , get_err := models.GetProjectIcon( handlers.store( c ) , project.ID )
 	if get_err != nil { return notFound( c , "no such icon" ) }
 	c.Set( fiber.HeaderContentType , icon.ContentType )
 	// An SVG opened on its own must not run anything, as the portal's page.

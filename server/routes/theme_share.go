@@ -22,7 +22,7 @@ import (
 
 // userThemeCapability is what an app's /api/me lists when it takes a theme
 // from the portal.
-const userThemeCapability = "user_theme"
+const userThemeCapability = remote.CapUserTheme
 
 type setThemeShareRequest struct {
 	On bool `json:"on" jsonschema_description:"true sends the theme you use to your apps whenever it changes."`
@@ -42,7 +42,7 @@ type setThemeShareReply struct {
 //     mcp="set_theme_share",
 // )
 func ( handlers *Handlers ) setThemeShare( c fiber.Ctx , in *setThemeShareRequest ) ( reply *setThemeShareReply , err error ) {
-	if err = models.SetThemeShare( handlers.Store , security.UserFrom( c ).ID , in.On ); err != nil { return }
+	if err = models.SetThemeShare( handlers.store( c ) , security.UserFrom( c ).ID , in.On ); err != nil { return }
 	reply = &setThemeShareReply{ Ok: true , ThemeShare: in.On }
 	return
 }
@@ -79,9 +79,9 @@ func ( handlers *Handlers ) sendTheme( c fiber.Ctx , in *sendThemeRequest ) ( re
 	}
 	theme := cleaned[ 0 ]
 	actor := security.ActorFrom( c )
-	projects , err := models.ListProjects( handlers.Store )
+	projects , err := models.ListProjects( handlers.store( c ) )
 	if err != nil { return }
-	memberships , err := models.MembershipsOf( handlers.Store , actor.User.ID )
+	memberships , err := models.MembershipsOf( handlers.store( c ) , actor.User.ID )
 	if err != nil { return }
 
 	reply = &sendThemeReply{ Apps: []sentTheme{} }

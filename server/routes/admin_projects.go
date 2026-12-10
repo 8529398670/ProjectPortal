@@ -67,7 +67,8 @@ type catalogKey struct {
 	MaySignIn   bool       `json:"may_sign_in"`
 	ExpiresAt   *time.Time `json:"expires_at" jsonschema_description:"When the key stops working there; null for never or unknown."`
 	RotatedAt   *time.Time `json:"rotated_at" jsonschema_description:"When the portal last stored or rotated it."`
-	Warnings    []string   `json:"warnings" jsonschema_description:"owner_key, not_service, cannot_mint, expires_soon, expired."`
+	Warnings    []string   `json:"warnings" jsonschema_description:"owner_key, not_service, cannot_mint, expires_soon, expired, legacy_key."`
+	Scope       string     `json:"scope" jsonschema_description:"The app instance the key works in (its id); empty before contract 4."`
 }
 
 func ( catalogRow ) APIName() ( name string ) { name = "CatalogProject"; return }
@@ -89,7 +90,7 @@ func newCatalogRow( cfg *config.Config , project *models.Project , members int )
 	row.Key = catalogKey{
 		AccountID: facts.AccountID , Owner: facts.Owner , Kind: facts.Kind , Grants: facts.Grants , Name: facts.KeyName ,
 		MayMintKeys: facts.MayMintKeys , MaySignIn: facts.MaySignIn , ExpiresAt: facts.ExpiresAt ,
-		RotatedAt: project.KeyRotatedAt , Warnings: portal.KeyWarnings( project , time.Now() ) ,
+		RotatedAt: project.KeyRotatedAt , Warnings: portal.KeyWarnings( project , time.Now() ) , Scope: facts.Scope ,
 	}
 	row.Skill , row.SkillCommit = facts.Skill , facts.SkillCommit
 	row.Behind = behindTemplate( template_commit , facts.SkillCommit )
@@ -127,9 +128,9 @@ type listCatalogReply struct {
 //     mcp="admin_list_catalog", read_only=True,
 // )
 func ( handlers *Handlers ) listCatalog( c fiber.Ctx , in *listCatalogRequest ) ( reply *listCatalogReply , err error ) {
-	projects , err := models.ListProjects( handlers.Store )
+	projects , err := models.ListProjects( handlers.store( c ) )
 	if err != nil { return }
-	counts , err := models.MemberCounts( handlers.Store )
+	counts , err := models.MemberCounts( handlers.store( c ) )
 	if err != nil { return }
 	query := strings.ToLower( strings.TrimSpace( in.Q ) )
 	rows := []catalogRow{}
@@ -212,6 +213,10 @@ func ( handlers *Handlers ) checkAdminKey( name string , base_url string , key s
 		refused = refuse( fiber.StatusFailedDependency , name + ": " + remote_err.Error() )
 		return
 	}
+	if me.InControl() {
+		refused = refuse( fiber.StatusBadRequest , name + ": " + portal.ControlKeyNote )
+		return
+	}
 	if me.Role != models.RoleAdmin {
 		refused = refuse( fiber.StatusBadRequest , name + ": that key is a user key there; the portal needs an admin key" )
 		return
@@ -235,10 +240,10 @@ func ( handlers *Handlers ) createProject( c fiber.Ctx , in *createProjectReques
 	if key := strings.TrimSpace( in.AdminKey ); key != "" {
 		if sealed , err = handlers.checkAdminKey( fields.Name , base_url , key ); err != nil { return }
 	}
-	project , create_err := models.CreateProject( handlers.Store , fields , sealed )
+	project , create_err := models.CreateProject( handlers.store( c ) , fields , sealed )
 	if create_err != nil { return nil , projectFieldsRefusal( create_err ) }
 	handlers.audit( c , logs.KindAdmin , "project added" , fiber.Map{ "project_id": project.ID , "name": project.Name , "base_url": project.BaseURL } )
-	if checked , check_err := portal.Check( handlers.Store , handlers.cfg().SecretKey , project ); check_err == nil { project = checked }
+	if checked , check_err := portal.Check( handlers.store( c ) , handlers.cfg().SecretKey , project ); check_err == nil { project = checked }
 	reply = &catalogReply{ Project: newCatalogRow( handlers.cfg() , project , 0 ) }
 	return
 }
@@ -264,10 +269,10 @@ type editProjectReply struct {
 func ( handlers *Handlers ) editProject( c fiber.Ctx , in *editProjectRequest ) ( reply *editProjectReply , err error ) {
 	fields , refused := handlers.sealedFields( &in.projectFieldsRequest )
 	if refused != nil { return nil , refused }
-	project , moved , edit_err := models.EditProject( handlers.Store , in.ProjectID , fields )
+	project , moved , edit_err := models.EditProject( handlers.store( c ) , in.ProjectID , fields )
 	if edit_err != nil { return nil , projectFieldsRefusal( edit_err ) }
 	handlers.audit( c , logs.KindAdmin , "project changed" , fiber.Map{ "project_id": project.ID , "name": project.Name , "keys_dropped": moved } )
-	counts , err := models.MemberCounts( handlers.Store )
+	counts , err := models.MemberCounts( handlers.store( c ) )
 	if err != nil { return }
 	reply = &editProjectReply{ Project: newCatalogRow( handlers.cfg() , project , counts[ project.ID ] ) , KeysDropped: moved }
 	return
@@ -286,19 +291,19 @@ type projectKeyRequest struct {
 //         "there. Revoking the old one on the project signs out everyone it signed in.",
 // )
 func ( handlers *Handlers ) setProjectKey( c fiber.Ctx , in *projectKeyRequest ) ( reply *catalogReply , err error ) {
-	project , get_err := models.GetProject( handlers.Store , in.ProjectID )
+	project , get_err := models.GetProject( handlers.store( c ) , in.ProjectID )
 	if get_err != nil { return nil , projectFieldsRefusal( get_err ) }
 	sealed , err := handlers.checkAdminKey( project.Name , project.BaseURL , strings.TrimSpace( in.AdminKey ) )
 	if err != nil { return }
-	if project , err = models.SetProjectKey( handlers.Store , in.ProjectID , sealed ); err != nil { return nil , projectFieldsRefusal( err ) }
+	if project , err = models.SetProjectKey( handlers.store( c ) , in.ProjectID , sealed ); err != nil { return nil , projectFieldsRefusal( err ) }
 	handlers.audit( c , logs.KindAdmin , "project key set" , fiber.Map{ "project_id": project.ID } )
-	if checked , check_err := portal.Check( handlers.Store , handlers.cfg().SecretKey , project ); check_err == nil { project = checked }
-	reply , err = handlers.catalogReplyFor( project )
+	if checked , check_err := portal.Check( handlers.store( c ) , handlers.cfg().SecretKey , project ); check_err == nil { project = checked }
+	reply , err = handlers.catalogReplyFor( c , project )
 	return
 }
 
-func ( handlers *Handlers ) catalogReplyFor( project *models.Project ) ( reply *catalogReply , err error ) {
-	counts , err := models.MemberCounts( handlers.Store )
+func ( handlers *Handlers ) catalogReplyFor( c fiber.Ctx , project *models.Project ) ( reply *catalogReply , err error ) {
+	counts , err := models.MemberCounts( handlers.store( c ) )
 	if err != nil { return }
 	reply = &catalogReply{ Project: newCatalogRow( handlers.cfg() , project , counts[ project.ID ] ) }
 	return
@@ -314,13 +319,13 @@ func ( handlers *Handlers ) catalogReplyFor( project *models.Project ) ( reply *
 //     mcp="admin_rotate_project_key",
 // )
 func ( handlers *Handlers ) rotateProjectKey( c fiber.Ctx , in *projectIDPath ) ( reply *catalogReply , err error ) {
-	project , get_err := models.GetProject( handlers.Store , in.ProjectID )
+	project , get_err := models.GetProject( handlers.store( c ) , in.ProjectID )
 	if get_err != nil { return nil , projectFieldsRefusal( get_err ) }
 	if portal.MayRotate( project ) == false { return nil , refuse( fiber.StatusConflict , project.Name + ": " + portal.ErrCannotRotate.Error() ) }
-	rotated , rotate_err := portal.Rotate( handlers.Store , handlers.cfg().SecretKey , project )
+	rotated , rotate_err := portal.Rotate( handlers.store( c ) , handlers.cfg().SecretKey , project )
 	if rotate_err != nil { return nil , refuse( fiber.StatusFailedDependency , rotate_err.Error() ) }
 	handlers.audit( c , logs.KindAdmin , "project key rotated" , fiber.Map{ "project_id": project.ID } )
-	reply , err = handlers.catalogReplyFor( rotated )
+	reply , err = handlers.catalogReplyFor( c , rotated )
 	return
 }
 
@@ -333,13 +338,13 @@ func ( handlers *Handlers ) rotateProjectKey( c fiber.Ctx , in *projectIDPath ) 
 //     mcp="admin_check_project",
 // )
 func ( handlers *Handlers ) checkProject( c fiber.Ctx , in *projectIDPath ) ( reply *catalogReply , err error ) {
-	project , get_err := models.GetProject( handlers.Store , in.ProjectID )
+	project , get_err := models.GetProject( handlers.store( c ) , in.ProjectID )
 	if get_err != nil { return nil , projectFieldsRefusal( get_err ) }
 	icon_checked_at := project.IconCheckedAt
-	if project , err = portal.Check( handlers.Store , handlers.cfg().SecretKey , project ); err != nil { return }
+	if project , err = portal.Check( handlers.store( c ) , handlers.cfg().SecretKey , project ); err != nil { return }
 	// Check now also looks again for its favicon, unless the check just did.
-	if project.Health == models.HealthUp && project.IconCheckedAt == icon_checked_at { portal.RefreshIcon( handlers.Store , project ) }
-	reply , err = handlers.catalogReplyFor( project )
+	if project.Health == models.HealthUp && project.IconCheckedAt == icon_checked_at { portal.RefreshIcon( handlers.store( c ) , project ) }
+	reply , err = handlers.catalogReplyFor( c , project )
 	return
 }
 
@@ -353,7 +358,7 @@ func ( handlers *Handlers ) checkProject( c fiber.Ctx , in *projectIDPath ) ( re
 //     mcp="admin_delete_project", destructive=True,
 // )
 func ( handlers *Handlers ) deleteProject( c fiber.Ctx , in *projectIDPath ) ( reply *okReply , err error ) {
-	if delete_err := models.DeleteProject( handlers.Store , in.ProjectID , security.UserFrom( c ).ID ); delete_err != nil {
+	if delete_err := models.DeleteProject( handlers.store( c ) , in.ProjectID , security.UserFrom( c ).ID ); delete_err != nil {
 		return nil , projectFieldsRefusal( delete_err )
 	}
 	handlers.audit( c , logs.KindAdmin , "project deleted" , fiber.Map{ "project_id": in.ProjectID } )
@@ -369,7 +374,7 @@ func ( handlers *Handlers ) deleteProject( c fiber.Ctx , in *projectIDPath ) ( r
 //     mcp="admin_restore_project",
 // )
 func ( handlers *Handlers ) restoreProject( c fiber.Ctx , in *projectIDPath ) ( reply *okReply , err error ) {
-	if restore_err := models.RestoreProject( handlers.Store , in.ProjectID , security.UserFrom( c ).ID ); restore_err != nil {
+	if restore_err := models.RestoreProject( handlers.store( c ) , in.ProjectID , security.UserFrom( c ).ID ); restore_err != nil {
 		return nil , restoreRefusal( restore_err )
 	}
 	handlers.audit( c , logs.KindAdmin , "project restored" , fiber.Map{ "project_id": in.ProjectID } )
@@ -389,7 +394,7 @@ type orderProjectsRequest struct {
 //     mcp="admin_order_catalog",
 // )
 func ( handlers *Handlers ) orderProjects( c fiber.Ctx , in *orderProjectsRequest ) ( reply *okReply , err error ) {
-	if err = models.OrderProjects( handlers.Store , in.ProjectIDs ); err != nil { return }
+	if err = models.OrderProjects( handlers.store( c ) , in.ProjectIDs ); err != nil { return }
 	handlers.audit( c , logs.KindAdmin , "catalog reordered" , fiber.Map{ "projects": len( in.ProjectIDs ) } )
 	reply = &okReply{ Ok: true }
 	return
@@ -433,11 +438,11 @@ type projectAccessReply struct {
 //     mcp="admin_project_access", read_only=True,
 // )
 func ( handlers *Handlers ) projectAccess( c fiber.Ctx , in *projectAccessRequest ) ( reply *projectAccessReply , err error ) {
-	project , get_err := models.GetProject( handlers.Store , in.ProjectID )
+	project , get_err := models.GetProject( handlers.store( c ) , in.ProjectID )
 	if get_err != nil { return nil , projectFieldsRefusal( get_err ) }
-	users , err := models.ListUsers( handlers.Store )
+	users , err := models.ListUsers( handlers.store( c ) )
 	if err != nil { return }
-	members , err := models.MembersOf( handlers.Store , project.ID )
+	members , err := models.MembersOf( handlers.store( c ) , project.ID )
 	if err != nil { return }
 	query := strings.ToLower( strings.TrimSpace( in.Q ) )
 	rows := []accessRow{}
@@ -483,19 +488,19 @@ type setAccessReply struct {
 //     mcp="admin_set_project_access",
 // )
 func ( handlers *Handlers ) setAccess( c fiber.Ctx , in *setAccessRequest ) ( reply *setAccessReply , err error ) {
-	if _ , get_err := models.GetUser( handlers.Store , in.UserID ); get_err != nil {
+	if _ , get_err := models.GetUser( handlers.store( c ) , in.UserID ); get_err != nil {
 		err = refuse( fiber.StatusNotFound , "no such user" )
 		return
 	}
 	if in.Allowed == false {
-		if membership , get_err := models.GetMembership( handlers.Store , in.UserID , in.ProjectID ); get_err == nil && membership.Active() {
+		if membership , get_err := models.GetMembership( handlers.store( c ) , in.UserID , in.ProjectID ); get_err == nil && membership.Active() {
 			if in.OnProject != "" && in.OnProject != onProjectKeep {
 				if refused := handlers.ladderOn( c , in.UserID , "act on the project accounts of" ); refused != nil { return nil , refused }
 			}
-			if err = handlers.actOnRemoteAccount( membership , in.OnProject ); err != nil { return }
+			if err = handlers.actOnRemoteAccount( c , membership , in.OnProject ); err != nil { return }
 		}
 	}
-	if _ , set_err := models.SetUserAllowed( handlers.Store , in.ProjectID , in.UserID , in.Allowed ); set_err != nil {
+	if _ , set_err := models.SetUserAllowed( handlers.store( c ) , in.ProjectID , in.UserID , in.Allowed ); set_err != nil {
 		return nil , projectFieldsRefusal( set_err )
 	}
 	handlers.audit( c , logs.KindAdmin , "project access changed" , fiber.Map{ "project_id": in.ProjectID , "user_id": in.UserID , "allowed": in.Allowed , "on_project": in.OnProject } )
@@ -506,10 +511,10 @@ func ( handlers *Handlers ) setAccess( c fiber.Ctx , in *setAccessRequest ) ( re
 // allowMember lets someone an admin just put on a project see it: putting
 // someone on an app is allowing them it. Admins see everything already.
 func ( handlers *Handlers ) allowMember( c fiber.Ctx , project_id uint64 , user_id uint64 ) ( err error ) {
-	project , get_err := models.GetProject( handlers.Store , project_id )
+	project , get_err := models.GetProject( handlers.store( c ) , project_id )
 	if get_err != nil || project.Allows( user_id ) { return }
-	if user , user_err := models.GetUser( handlers.Store , user_id ); user_err != nil || user.IsAdmin() { return }
-	if _ , err = models.SetUserAllowed( handlers.Store , project_id , user_id , true ); err != nil { return }
+	if user , user_err := models.GetUser( handlers.store( c ) , user_id ); user_err != nil || user.IsAdmin() { return }
+	if _ , err = models.SetUserAllowed( handlers.store( c ) , project_id , user_id , true ); err != nil { return }
 	handlers.audit( c , logs.KindAdmin , "project access changed" , fiber.Map{ "project_id": project_id , "user_id": user_id , "allowed": true } )
 	return
 }
@@ -531,19 +536,19 @@ type grantRequest struct {
 //     mcp="admin_grant_project",
 // )
 func ( handlers *Handlers ) grantProject( c fiber.Ctx , in *grantRequest ) ( reply *okReply , err error ) {
-	project , get_err := models.GetProject( handlers.Store , in.ProjectID )
+	project , get_err := models.GetProject( handlers.store( c ) , in.ProjectID )
 	if get_err != nil { return nil , projectFieldsRefusal( get_err ) }
-	user , user_err := models.GetUser( handlers.Store , in.UserID )
+	user , user_err := models.GetUser( handlers.store( c ) , in.UserID )
 	if user_err != nil {
 		err = refuse( fiber.StatusNotFound , "no such user" )
 		return
 	}
 	role := in.Role
 	if role == "" { role = remoteRoleUser }
-	if refused := handlers.roleAllowed( project , role ); refused != nil { return nil , refused }
+	if refused := handlers.roleAllowed( c , project , role ); refused != nil { return nil , refused }
 	expires_at := expiryFrom( in.ExpiresInDays )
 	if expires_at != nil {
-		if refused := handlers.needs( project , remote.CapAccountExpiry ); refused != nil { return nil , refused }
+		if refused := handlers.needs( c , project , remote.CapAccountExpiry ); refused != nil { return nil , refused }
 	}
 	if _ , err = handlers.joinAs( c , project , user , false , role , expires_at ); err != nil { return }
 	if err = handlers.allowMember( c , project.ID , user.ID ); err != nil { return }
@@ -590,15 +595,15 @@ type remoteUsersReply struct {
 //     mcp="admin_list_remote_users", read_only=True,
 // )
 func ( handlers *Handlers ) remoteUsers( c fiber.Ctx , in *remoteUsersRequest ) ( reply *remoteUsersReply , err error ) {
-	project , get_err := models.GetProject( handlers.Store , in.ProjectID )
+	project , get_err := models.GetProject( handlers.store( c ) , in.ProjectID )
 	if get_err != nil { return nil , projectFieldsRefusal( get_err ) }
 	key , refused := handlers.adminKeyOf( project )
 	if refused != nil { return nil , refused }
 	ctx , cancel := remoteContext()
 	defer cancel()
 	users , next , total , remote_err := remote.ListUsers( ctx , project.BaseURL , key , in.Q , in.Offset )
-	if remote_err != nil { return nil , handlers.remoteRefusal( project , remote_err , true ) }
-	owners , err := handlers.remoteOwners( project.ID )
+	if remote_err != nil { return nil , handlers.remoteRefusal( c , project , remote_err , true ) }
+	owners , err := handlers.remoteOwners( c , project.ID )
 	if err != nil { return }
 	reply = &remoteUsersReply{ Users: []remoteUser{} , Paged: Paged{ Next: next , Total: total } }
 	for _ , user := range users {
@@ -619,13 +624,13 @@ type linkRemoteRequest struct {
 
 // remoteOwners is who here each account on the project belongs to, by its
 // id there.
-func ( handlers *Handlers ) remoteOwners( project_id uint64 ) ( owners map[uint64]*models.User , err error ) {
+func ( handlers *Handlers ) remoteOwners( c fiber.Ctx , project_id uint64 ) ( owners map[uint64]*models.User , err error ) {
 	owners = map[uint64]*models.User{}
-	members , err := models.MembersOf( handlers.Store , project_id )
+	members , err := models.MembersOf( handlers.store( c ) , project_id )
 	if err != nil { return }
 	for user_id , membership := range members {
 		if membership.RemoteUserID == 0 { continue }
-		if user , get_err := models.GetUser( handlers.Store , user_id ); get_err == nil { owners[ membership.RemoteUserID ] = user }
+		if user , get_err := models.GetUser( handlers.store( c ) , user_id ); get_err == nil { owners[ membership.RemoteUserID ] = user }
 	}
 	return
 }
@@ -642,9 +647,9 @@ func ( handlers *Handlers ) remoteOwners( project_id uint64 ) ( owners map[uint6
 //     mcp="admin_link_remote_user",
 // )
 func ( handlers *Handlers ) linkRemote( c fiber.Ctx , in *linkRemoteRequest ) ( reply *okReply , err error ) {
-	project , get_err := models.GetProject( handlers.Store , in.ProjectID )
+	project , get_err := models.GetProject( handlers.store( c ) , in.ProjectID )
 	if get_err != nil { return nil , projectFieldsRefusal( get_err ) }
-	if _ , user_err := models.GetUser( handlers.Store , in.UserID ); user_err != nil {
+	if _ , user_err := models.GetUser( handlers.store( c ) , in.UserID ); user_err != nil {
 		err = refuse( fiber.StatusNotFound , "no such user" )
 		return
 	}
@@ -653,11 +658,11 @@ func ( handlers *Handlers ) linkRemote( c fiber.Ctx , in *linkRemoteRequest ) ( 
 	if refused := handlers.ladderOn( c , in.UserID , "link a project account for" ); refused != nil { return nil , refused }
 	key , refused := handlers.adminKeyOf( project )
 	if refused != nil { return nil , refused }
-	found , err := handlers.findRemoteUser( project , key , in.RemoteUserID )
+	found , err := handlers.findRemoteUser( c , project , key , in.RemoteUserID )
 	if err != nil { return }
 	// One account there is one person's: linking a second person to it
 	// would sign them in as the first.
-	owners , err := handlers.remoteOwners( project.ID )
+	owners , err := handlers.remoteOwners( c , project.ID )
 	if err != nil { return }
 	if holder := owners[ found.ID ]; holder != nil && holder.ID != in.UserID {
 		err = refuse( fiber.StatusConflict , "that account is already " + holder.DisplayName + "'s: take them off the project first" )
@@ -675,10 +680,10 @@ func ( handlers *Handlers ) linkRemote( c fiber.Ctx , in *linkRemoteRequest ) ( 
 		UserID: in.UserID , ProjectID: project.ID , RemoteUserID: found.ID , RemoteName: found.DisplayName ,
 		RemoteRole: found.Role , Via: models.ViaLinked ,
 	}
-	if existing , existing_err := models.GetMembership( handlers.Store , in.UserID , project.ID ); existing_err == nil && existing.Active() {
+	if existing , existing_err := models.GetMembership( handlers.store( c ) , in.UserID , project.ID ); existing_err == nil && existing.Active() {
 		membership.PersonalKey = existing.PersonalKey
 	}
-	if _ , err = models.AddMembership( handlers.Store , membership , true ); err != nil { return }
+	if _ , err = models.AddMembership( handlers.store( c ) , membership , true ); err != nil { return }
 	if err = handlers.allowMember( c , project.ID , in.UserID ); err != nil { return }
 	handlers.audit( c , logs.KindAdmin , "project account linked" , fiber.Map{ "project_id": project.ID , "user_id": in.UserID , "remote_user_id": found.ID } )
 	reply = &okReply{ Ok: true }
@@ -686,13 +691,13 @@ func ( handlers *Handlers ) linkRemote( c fiber.Ctx , in *linkRemoteRequest ) ( 
 }
 
 // findRemoteUser looks an account up on the project, a page at a time.
-func ( handlers *Handlers ) findRemoteUser( project *models.Project , key string , remote_user_id uint64 ) ( found *remote.User , err error ) {
+func ( handlers *Handlers ) findRemoteUser( c fiber.Ctx , project *models.Project , key string , remote_user_id uint64 ) ( found *remote.User , err error ) {
 	ctx , cancel := remoteContext()
 	defer cancel()
 	offset := 0
 	for range 50 {
 		users , next , _ , remote_err := remote.ListUsers( ctx , project.BaseURL , key , "" , offset )
-		if remote_err != nil { return nil , handlers.remoteRefusal( project , remote_err , true ) }
+		if remote_err != nil { return nil , handlers.remoteRefusal( c , project , remote_err , true ) }
 		for index := range users {
 			if users[ index ].ID == remote_user_id { return &users[ index ] , nil }
 		}
@@ -720,14 +725,14 @@ type removeMemberRequest struct {
 //     mcp="admin_remove_project_member", destructive=True,
 // )
 func ( handlers *Handlers ) removeMember( c fiber.Ctx , in *removeMemberRequest ) ( reply *okReply , err error ) {
-	membership , get_err := models.GetMembership( handlers.Store , in.UserID , in.ProjectID )
+	membership , get_err := models.GetMembership( handlers.store( c ) , in.UserID , in.ProjectID )
 	if get_err != nil {
 		err = refuse( fiber.StatusNotFound , "they are not on this project" )
 		return
 	}
 	if refused := handlers.ladderOn( c , in.UserID , "take off a project" ); refused != nil { return nil , refused }
-	if err = handlers.actOnRemoteAccount( membership , in.OnProject ); err != nil { return }
-	if err = models.RemoveMembership( handlers.Store , in.UserID , in.ProjectID ); err != nil { return }
+	if err = handlers.actOnRemoteAccount( c , membership , in.OnProject ); err != nil { return }
+	if err = models.RemoveMembership( handlers.store( c ) , in.UserID , in.ProjectID ); err != nil { return }
 	handlers.audit( c , logs.KindAdmin , "project member removed" , fiber.Map{ "project_id": in.ProjectID , "user_id": in.UserID , "on_project": in.OnProject } )
 	reply = &okReply{ Ok: true }
 	return

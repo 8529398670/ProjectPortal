@@ -5,6 +5,8 @@ package portal
 
 import (
 	context "context"
+	strconv "strconv"
+	strings "strings"
 	errors "errors"
 	sync "sync"
 	time "time"
@@ -41,10 +43,14 @@ func Check( store *db.Store , secret_key string , project *models.Project ) ( ch
 		me , key_err := remote.CheckKey( ctx , project.BaseURL , key )
 		var remote_err *remote.Error
 		switch {
+		case key_err == nil && me.InControl():
+			key_status , note = models.KeyNotAdmin , ControlKeyNote
 		case key_err == nil && me.Role == models.RoleAdmin:
 			key_status = models.KeyOK
 			redeployed = project.Version != "" && me.Version != project.Version
-			if err = models.RecordContract( store , project.ID , me.Version , me.Contract , me.Capabilities , FactsOf( me ) ); err != nil { return }
+			facts := FactsOf( me )
+			facts.LegacyKey = me.Contract >= 4 && IsLegacyKey( key )
+			if err = models.RecordContract( store , project.ID , me.Version , me.Contract , me.Capabilities , facts ); err != nil { return }
 		case key_err == nil:
 			key_status , note = models.KeyNotAdmin , "the key works, but only at role "+me.Role
 		case errors.As( key_err , &remote_err ) && remote_err.Unauthorized():
@@ -57,9 +63,10 @@ func Check( store *db.Store , secret_key string , project *models.Project ) ( ch
 		key_status = project.KeyStatus
 	}
 	checked , err = models.RecordCheck( store , project.ID , health , key_status , note )
-	_ , fetched := iconsFetched.Load( project.ID )
+	icon_key := store.Scope() + ":" + strconv.FormatUint( project.ID , 10 )
+	_ , fetched := iconsFetched.Load( icon_key )
 	if err == nil && health == models.HealthUp && ( redeployed || fetched == false || checked.IconDue( time.Now() ) ) {
-		iconsFetched.Store( project.ID , true )
+		iconsFetched.Store( icon_key , true )
 		RefreshIcon( store , checked )
 	}
 	return
@@ -86,8 +93,9 @@ func RefreshIcon( store *db.Store , project *models.Project ) {
 func FactsOf( me *remote.Me ) ( facts models.KeyFacts ) {
 	facts = models.KeyFacts{
 		AccountID: me.ID , Owner: me.Owner || me.IsOwner , Kind: me.Kind ,
-		Skill: me.Skill , SkillCommit: me.SkillCommit ,
+		Skill: me.Skill , SkillCommit: me.SkillCommit , Scope: me.Scope ,
 	}
+	if me.Instance != nil { facts.InstanceName = me.Instance.Name }
 	if me.Key != nil {
 		facts.Grants , facts.KeyID , facts.KeyName = true , me.Key.ID , me.Key.Name
 		facts.MayMintKeys , facts.MaySignIn , facts.ExpiresAt = me.Key.MayMintKeys , me.Key.MaySignIn , me.Key.ExpiresAt
@@ -102,7 +110,19 @@ const (
 	WarnCannotMint  = "cannot_mint"  // the app makes keys, but this key may not
 	WarnExpiresSoon = "expires_soon" // under ExpiryWarning left
 	WarnExpired     = "expired"
+	WarnLegacyKey   = "legacy_key"   // a two-part key from before the app moved to instances
 )
+
+// ControlKeyNote is why a control key is no good on a group's project: it
+// acts on no instance (INST-33), so it belongs under Control, Apps.
+const ControlKeyNote = "this is the app's control key: it can only list and create instances, so add it under Control, Apps, and give this group the app's instance key"
+
+// IsLegacyKey is a two-part key (<id>.<secret>) from before the app moved
+// to instances; every key made since has three parts (<scope>.<id>.<secret>).
+func IsLegacyKey( key string ) ( result bool ) {
+	result = strings.Count( strings.TrimSpace( key ) , "." ) == 1
+	return
+}
 
 // ExpiryWarning is how long before a key's expiry the portal starts saying so.
 const ExpiryWarning = 30 * 24 * time.Hour
@@ -120,6 +140,7 @@ func KeyWarnings( project *models.Project , now time.Time ) ( warnings []string 
 	if facts.Grants && facts.MayMintKeys == false && remote.Has( project.Capabilities , remote.CapKeyMinting ) {
 		warnings = append( warnings , WarnCannotMint )
 	}
+	if facts.LegacyKey { warnings = append( warnings , WarnLegacyKey ) }
 	if facts.Grants && facts.ExpiresAt != nil {
 		switch left := facts.ExpiresAt.Sub( now ); {
 		case left <= 0:

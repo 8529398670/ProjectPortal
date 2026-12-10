@@ -28,6 +28,11 @@ const (
 	CapAdminSessions   = "admin_sessions"
 	// The owner let the portal's service account sign them in.
 	CapOwnerSignIn = "owner_sign_in"
+	CapUserTheme   = "user_theme"
+	// Contract v4: the app holds isolated instances; and the portal's
+	// account in an instance it made may sign that instance's admins in.
+	CapInstances           = "instances"
+	CapInstanceAdminSignIn = "instance_admin_sign_in"
 )
 
 // Has is whether capabilities lists capability.

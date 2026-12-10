@@ -49,7 +49,7 @@ type personPortalUserReply struct {
 //     mcp="admin_create_person_portal_user", call=withLoginLinkURL,
 // )
 func ( handlers *Handlers ) createPersonPortalUser( c fiber.Ctx , in *personPortalUserRequest ) ( reply *personPortalUserReply , err error ) {
-	book , err := models.ReadPeople( handlers.Store )
+	book , err := models.ReadPeople( handlers.store( c ) )
 	if err != nil { return }
 	person := book.People[ in.PersonID ]
 	if person == nil { return nil , refuse( fiber.StatusNotFound , "no such person" ) }
@@ -63,17 +63,17 @@ func ( handlers *Handlers ) createPersonPortalUser( c fiber.Ctx , in *personPort
 	if models.ValidDisplayName( name ) == false { return nil , refuse( fiber.StatusBadRequest , "display name must be 1-80 characters" ) }
 	options , refused := handlers.loginLinkOptions( c , in.LoginLinkRequest )
 	if refused != nil { return nil , refused }
-	user , create_err := models.CreateUserExpiring( handlers.Store , name , in.Role , in.AccountExpiresAt )
+	user , create_err := models.CreateUserExpiring( handlers.store( c ) , name , in.Role , in.AccountExpiresAt )
 	if errors.Is( create_err , models.ErrExpiryPast ) { return nil , refuse( fiber.StatusBadRequest , "account_expires_at must be in the future" ) }
 	if create_err != nil { return nil , create_err }
 	handlers.audit( c , logs.KindAdmin , "user created" , fiber.Map{ "user_id": user.ID , "name": user.DisplayName , "role": user.Role , "expires_at": user.ExpiresAt , "person_id": person.ID } )
-	if err = models.RecordPortalUser( handlers.Store , user ); err != nil { return }
-	linked , link_err := models.LinkAccounts( handlers.Store , 0 , person.ID , []models.Account{ { ProjectID: models.PortalProject , RemoteUserID: user.ID } } )
+	if err = models.RecordPortalUser( handlers.store( c ) , user ); err != nil { return }
+	linked , link_err := models.LinkAccounts( handlers.store( c ) , 0 , person.ID , []models.Account{ { ProjectID: models.PortalProject , RemoteUserID: user.ID } } )
 	if link_err != nil { return nil , peopleRefusal( link_err ) }
 	handlers.audit( c , logs.KindAdmin , "people linked" , fiber.Map{ "person_id": person.ID , "accounts": 1 } )
 	added , err := handlers.personMemberships( c , person.ID )
 	if err != nil { return }
-	credential , info , err := models.IssueLoginLink( handlers.Store , user.ID , options )
+	credential , info , err := models.IssueLoginLink( handlers.store( c ) , user.ID , options )
 	if err != nil { return }
 	reply = &personPortalUserReply{ UserID: user.ID , Person: linked , MembershipsAdded: added , loginLinkReply: newLoginLinkReply( credential , info ) }
 	return
@@ -85,7 +85,7 @@ func ( handlers *Handlers ) createPersonPortalUser( c fiber.Ctx , in *personPort
 // points elsewhere is an admin's or the person's own call. A person with no
 // portal account, or several, gets none. It answers how many it made.
 func ( handlers *Handlers ) personMemberships( c fiber.Ctx , person_id uint64 ) ( added int , err error ) {
-	book , err := models.ReadPeople( handlers.Store )
+	book , err := models.ReadPeople( handlers.store( c ) )
 	if err != nil { return }
 	accounts := book.AccountsOf( person_id )
 	user_id := uint64( 0 )
@@ -95,7 +95,7 @@ func ( handlers *Handlers ) personMemberships( c fiber.Ctx , person_id uint64 ) 
 		user_id = account.RemoteUserID
 	}
 	if user_id == 0 { return }
-	user , get_err := models.GetUser( handlers.Store , user_id )
+	user , get_err := models.GetUser( handlers.store( c ) , user_id )
 	if get_err != nil || user.KindOrPerson() == models.KindService { return }
 	// Where someone's Open lands is theirs: only the owner points another admin's.
 	if handlers.ladderOn( c , user_id , "link a project account for" ) != nil { return }
@@ -103,23 +103,23 @@ func ( handlers *Handlers ) personMemberships( c fiber.Ctx , person_id uint64 ) 
 		if account.ProjectID == models.PortalProject { continue }
 		snapshot := book.Snapshots[ account.Key() ]
 		if snapshot == nil || snapshot.Service() || snapshot.HandMadePortal() || snapshot.Portal { continue }
-		project , project_err := models.GetProject( handlers.Store , account.ProjectID )
+		project , project_err := models.GetProject( handlers.store( c ) , account.ProjectID )
 		if project_err != nil { continue }
 		seen := remote.User{ ID: snapshot.Account.RemoteUserID , Role: snapshot.Role , Kind: snapshot.Kind , Owner: snapshot.Owner }
 		// The owner, and an admin unless the key is the owner's: they attach their own key.
 		if portal.MayActOn( project , seen ) == false { continue }
-		existing , existing_err := models.GetMembership( handlers.Store , user_id , project.ID )
+		existing , existing_err := models.GetMembership( handlers.store( c ) , user_id , project.ID )
 		// Active, or left pointing at another account there: not ours to change.
 		if existing_err == nil && ( existing.Active() || existing.RemoteUserID != snapshot.Account.RemoteUserID ) { continue }
 		if existing_err != nil && errors.Is( existing_err , db.ErrNotFound ) == false { return added , existing_err }
-		owners , owners_err := handlers.remoteOwners( project.ID )
+		owners , owners_err := handlers.remoteOwners( c , project.ID )
 		if owners_err != nil { return added , owners_err }
 		if holder := owners[ snapshot.Account.RemoteUserID ]; holder != nil && holder.ID != user_id { continue }
 		membership := models.Membership{
 			UserID: user_id , ProjectID: project.ID , RemoteUserID: snapshot.Account.RemoteUserID ,
 			RemoteName: snapshot.DisplayName , RemoteRole: snapshot.Role , Via: models.ViaLinked ,
 		}
-		if _ , err = models.AddMembership( handlers.Store , membership , true ); err != nil { return }
+		if _ , err = models.AddMembership( handlers.store( c ) , membership , true ); err != nil { return }
 		if err = handlers.allowMember( c , project.ID , user_id ); err != nil { return }
 		handlers.audit( c , logs.KindAdmin , "project account linked" , fiber.Map{ "project_id": project.ID , "user_id": user_id , "remote_user_id": snapshot.Account.RemoteUserID , "person_id": person_id } )
 		added++

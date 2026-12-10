@@ -79,6 +79,13 @@ type KeyFacts struct {
 	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
 	Skill       string     `json:"skill,omitempty"`
 	SkillCommit string     `json:"skill_commit,omitempty"`
+	// Contract v4: the app instance the key belongs to (Scope is its id),
+	// with its name when the app says it, and whether the key is a two-part
+	// one from before instances, which stops working once the app's owner
+	// turns legacy credentials off.
+	Scope        string `json:"scope,omitempty"`
+	InstanceName string `json:"instance_name,omitempty"`
+	LegacyKey    bool   `json:"legacy_key,omitempty"`
 }
 
 const (

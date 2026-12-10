@@ -94,7 +94,10 @@ func findProject( store *db.Store , which string ) ( found *models.Project , err
 }
 
 func ( server *Server ) handleListProjects( w http.ResponseWriter , r *http.Request ) {
-	rows , err := ListProjectRows( server.store )
+	store , release , scope_ok := server.scoped( w , r )
+	if scope_ok == false { return }
+	defer release()
+	rows , err := ListProjectRows( store )
 	if err != nil {
 		writeError( w , http.StatusInternalServerError , err.Error() )
 		return
@@ -105,7 +108,10 @@ func ( server *Server ) handleListProjects( w http.ResponseWriter , r *http.Requ
 func ( server *Server ) handleSetProjectKey( w http.ResponseWriter , r *http.Request ) {
 	body := SetProjectKeyRequest{}
 	if decodeBody( w , r , &body ) == false { return }
-	row , err := SetProjectKey( server.store , server.cfg().SecretKey , body.Project , body.AdminKey )
+	store , release , scope_ok := server.scoped( w , r )
+	if scope_ok == false { return }
+	defer release()
+	row , err := SetProjectKey( store , server.cfg().SecretKey , body.Project , body.AdminKey )
 	if err != nil {
 		writeError( w , http.StatusBadRequest , err.Error() )
 		return

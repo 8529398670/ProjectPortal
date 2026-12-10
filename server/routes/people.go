@@ -80,9 +80,9 @@ type peopleReply struct {
 //     mcp="admin_list_people", read_only=True,
 // )
 func ( handlers *Handlers ) listPeople( c fiber.Ctx , in *apidoc.None ) ( reply *peopleReply , err error ) {
-	book , err := models.ReadPeople( handlers.Store )
+	book , err := models.ReadPeople( handlers.store( c ) )
 	if err != nil { return }
-	names , err := handlers.projectNames()
+	names , err := handlers.projectNames( c )
 	if err != nil { return }
 	row := func( account models.Account ) ( result personAccount ) {
 		result = personAccount{ ProjectID: account.ProjectID , ProjectName: names[ account.ProjectID ] , RemoteUserID: account.RemoteUserID }
@@ -137,8 +137,8 @@ func ( handlers *Handlers ) listPeople( c fiber.Ctx , in *apidoc.None ) ( reply 
 	return
 }
 
-func ( handlers *Handlers ) projectNames() ( names map[uint64]string , err error ) {
-	projects , err := models.ListProjects( handlers.Store )
+func ( handlers *Handlers ) projectNames( c fiber.Ctx ) ( names map[uint64]string , err error ) {
+	projects , err := models.ListProjects( handlers.store( c ) )
 	if err != nil { return }
 	names = map[uint64]string{ models.PortalProject: handlers.cfg().ProjectName }
 	for _ , project := range projects { names[ project.ID ] = project.Name }
@@ -155,7 +155,7 @@ func ( handlers *Handlers ) projectNames() ( names map[uint64]string , err error
 // )
 func ( handlers *Handlers ) syncPeople( c fiber.Ctx , in *apidoc.None ) ( reply *okReply , err error ) {
 	if handlers.Jobs == nil {
-		if _ , err = portal.SyncPeople( handlers.Store , handlers.cfg().SecretKey ); err != nil { return nil , refuse( fiber.StatusFailedDependency , err.Error() ) }
+		if _ , err = portal.SyncPeople( handlers.store( c ) , handlers.cfg().SecretKey ); err != nil { return nil , refuse( fiber.StatusFailedDependency , err.Error() ) }
 		return &okReply{ Ok: true } , nil
 	}
 	switch run_err := handlers.Jobs.RunNow( PeopleSyncJob ); {
@@ -201,7 +201,7 @@ type personReply struct {
 //     mcp="admin_link_people",
 // )
 func ( handlers *Handlers ) linkPeople( c fiber.Ctx , in *linkPeopleRequest ) ( reply *personReply , err error ) {
-	person , link_err := models.LinkAccounts( handlers.Store , security.UserFrom( c ).ID , in.PersonID , refsToAccounts( in.Accounts ) )
+	person , link_err := models.LinkAccounts( handlers.store( c ) , security.UserFrom( c ).ID , in.PersonID , refsToAccounts( in.Accounts ) )
 	if link_err != nil { return nil , peopleRefusal( link_err ) }
 	handlers.audit( c , logs.KindAdmin , "people linked" , fiber.Map{ "person_id": person.ID , "accounts": len( in.Accounts ) } )
 	added , err := handlers.personMemberships( c , person.ID )
@@ -218,7 +218,7 @@ func ( handlers *Handlers ) linkPeople( c fiber.Ctx , in *linkPeopleRequest ) ( 
 //     mcp="admin_unlink_person",
 // )
 func ( handlers *Handlers ) unlinkPerson( c fiber.Ctx , in *accountRef ) ( reply *okReply , err error ) {
-	if unlink_err := models.UnlinkAccount( handlers.Store , models.Account{ ProjectID: in.ProjectID , RemoteUserID: in.RemoteUserID } ); unlink_err != nil {
+	if unlink_err := models.UnlinkAccount( handlers.store( c ) , models.Account{ ProjectID: in.ProjectID , RemoteUserID: in.RemoteUserID } ); unlink_err != nil {
 		return nil , peopleRefusal( unlink_err )
 	}
 	handlers.audit( c , logs.KindAdmin , "person account unlinked" , fiber.Map{ "project_id": in.ProjectID , "remote_user_id": in.RemoteUserID } )
@@ -239,7 +239,7 @@ type dismissPeopleRequest struct {
 //     mcp="admin_dismiss_people",
 // )
 func ( handlers *Handlers ) dismissPeople( c fiber.Ctx , in *dismissPeopleRequest ) ( reply *okReply , err error ) {
-	if err = models.DismissPairs( handlers.Store , refsToAccounts( in.A ) , refsToAccounts( in.B ) ); err != nil { return }
+	if err = models.DismissPairs( handlers.store( c ) , refsToAccounts( in.A ) , refsToAccounts( in.B ) ); err != nil { return }
 	reply = &okReply{ Ok: true }
 	return
 }
@@ -257,7 +257,7 @@ type mergePeopleRequest struct {
 //     mcp="admin_merge_people",
 // )
 func ( handlers *Handlers ) mergePeople( c fiber.Ctx , in *mergePeopleRequest ) ( reply *personReply , err error ) {
-	person , merge_err := models.MergePeople( handlers.Store , in.Into , in.From )
+	person , merge_err := models.MergePeople( handlers.store( c ) , in.Into , in.From )
 	if merge_err != nil { return nil , peopleRefusal( merge_err ) }
 	handlers.audit( c , logs.KindAdmin , "people merged" , fiber.Map{ "into": in.Into , "from": in.From } )
 	added , err := handlers.personMemberships( c , person.ID )
@@ -280,7 +280,7 @@ type editPersonRequest struct {
 //     mcp="admin_edit_person",
 // )
 func ( handlers *Handlers ) editPerson( c fiber.Ctx , in *editPersonRequest ) ( reply *personReply , err error ) {
-	person , edit_err := models.EditPerson( handlers.Store , in.PersonID , in.DisplayName , in.Notes )
+	person , edit_err := models.EditPerson( handlers.store( c ) , in.PersonID , in.DisplayName , in.Notes )
 	if edit_err != nil { return nil , peopleRefusal( edit_err ) }
 	reply = &personReply{ Person: person }
 	return
