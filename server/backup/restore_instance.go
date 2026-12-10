@@ -88,12 +88,12 @@ func RestoreInstance( manager *instances.Manager , cfg *config.Config , options 
 	}
 	if err != nil { return }
 
-	old_root , err := exportRoot( manifest , staging , cfg , options.KeyFile )
+	old_root , old_secret , err := exportRoot( manifest , staging , cfg , options.KeyFile )
 	if err != nil { return }
 	new_root := instances.Root( cfg.SecretKey , iid )
 	staged_database := filepath.Join( staging , databaseName )
 	if old_root != new_root || db.SealedTheOldWay( staged_database ) {
-		if err = db.Rekey( staged_database , old_root , new_root , cfg.EncryptAtRest , models.RekeyRecord( old_root , new_root ) ); err != nil {
+		if err = db.Rekey( staged_database , old_root , new_root , cfg.EncryptAtRest , models.RekeyInstanceRecord( old_root , new_root , old_secret , cfg.SecretKey ) ); err != nil {
 			err = fmt.Errorf( "could not move this export onto the current key, nothing was changed: %w" , err )
 			return
 		}
@@ -117,7 +117,11 @@ func RestoreInstance( manager *instances.Manager , cfg *config.Config , options 
 // secret.key named on the command line, from this container's own key, or
 // from the instance key packed inside it. The first two are settled by the
 // manifest's fingerprint; the packed one by reading the database back.
-func exportRoot( manifest ExportManifest , staging string , cfg *config.Config , key_file string ) ( root string , err error ) {
+// secret is the secret.key the export was made with, which the catalog's
+// keys are sealed with: this container's own when the packed root is all
+// there is, since that one cannot be told.
+func exportRoot( manifest ExportManifest , staging string , cfg *config.Config , key_file string ) ( root string , secret string , err error ) {
+	secret = cfg.SecretKey
 	iid := manifest.Instance
 	if key_file != "" {
 		key , read_err := config.ReadSecret( key_file )
@@ -129,7 +133,7 @@ func exportRoot( manifest ExportManifest , staging string , cfg *config.Config ,
 			err = fmt.Errorf( "%s is not the key for this export: it needs the key with fingerprint %s" , key_file , manifest.KeyFingerprint )
 			return
 		}
-		root = instances.Root( key , iid )
+		root , secret = instances.Root( key , iid ) , key
 		return
 	}
 	if encryption.KeyFingerprint( cfg.SecretKey ) == manifest.KeyFingerprint {

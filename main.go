@@ -36,6 +36,8 @@ import (
 	control "projectportal/server/control"
 	instances "projectportal/server/instances"
 	moves "projectportal/server/moves"
+	db "projectportal/server/db"
+	models "projectportal/server/models"
 	livereload "projectportal/server/livereload"
 	errorpage "projectportal/server/errorpage"
 	healthcheck "projectportal/server/healthcheck"
@@ -222,6 +224,10 @@ func run() ( err error ) {
 
 	if err = bootstrap.EnsureFirstAdmin( manager , cfg , "Owner" ); err != nil { return }
 
+	// Catalog keys that making the first instance re-sealed with that
+	// instance's root, instead of leaving them on secret.key, are put back.
+	repairRemoteSeals( manager , cfg.SecretKey )
+
 	// A move between groups that a stop cut short is finished, or marked
 	// failed with nothing changed, before anyone signs in. See server/moves.
 	if finished , failed , resume_err := moves.Resume( manager ); resume_err != nil || finished > 0 || failed > 0 {
@@ -396,4 +402,18 @@ func proxyHeader( cfg *config.Config ) ( result string ) {
 		result = cfg.ProxyHeader
 	}
 	return
+}
+
+// repairRemoteSeals runs models.RepairRemoteSeals in every active instance,
+// trying every instance's root, since a moved catalog entry may carry the
+// root of the group it came from.
+func repairRemoteSeals( manager *instances.Manager , secret_key string ) {
+	roots := []string{}
+	for _ , instance := range manager.List() { roots = append( roots , instances.Root( secret_key , instance.IID ) ) }
+	failures := manager.Each( func( instance instances.Instance , store *db.Store ) ( err error ) {
+		repaired , err := models.RepairRemoteSeals( store , secret_key , roots )
+		if repaired > 0 { log.Printf( "[repair] %s: %d catalog keys re-sealed with secret.key" , instance.IID , repaired ) }
+		return
+	} )
+	for iid , err := range failures { log.Printf( "[repair] %s: %v" , iid , err ) }
 }

@@ -472,7 +472,7 @@ func rekeyInstances( cfg *config.Config , manifest Manifest , staging string , s
 	}
 	for _ , each := range databases {
 		if each.old_root != each.new_root {
-			if err = db.Rekey( each.path , each.old_root , each.new_root , cfg.EncryptAtRest , models.RekeyRecord( each.old_root , each.new_root ) ); err != nil {
+			if err = db.Rekey( each.path , each.old_root , each.new_root , cfg.EncryptAtRest , models.RekeyInstanceRecord( each.old_root , each.new_root , source_key , cfg.SecretKey ) ); err != nil {
 				err = fmt.Errorf( "could not move %s onto the current key: %w" , filepath.Base( filepath.Dir( each.path ) ) , err )
 				return
 			}

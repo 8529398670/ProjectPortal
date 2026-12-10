@@ -159,7 +159,7 @@ func stage( cfg *config.Config , new_key string ) ( log_files int , err error ) 
 		staged := filepath.Join( directory , config.RotationDatabases , relative )
 		if err = os.MkdirAll( filepath.Dir( staged ) , 0o700 ); err != nil { return }
 		if err = copyFile( each.live , staged ); err != nil { return }
-		rewrite := models.RekeyRecord( each.old_root , each.new_root )
+		rewrite := models.RekeyInstanceRecord( each.old_root , each.new_root , cfg.SecretKey , new_key )
 		if err = db.Rekey( staged , each.old_root , each.new_root , cfg.EncryptAtRest , rewrite ); err != nil {
 			err = fmt.Errorf( "nothing was changed: %s: %w" , relative , err )
 			return

@@ -95,7 +95,7 @@ func moveLegacy( cfg *config.Config , iid string ) ( err error ) {
 			return
 		}
 		if err = db.CopyFile( cfg.DatabasePath , partial ); err != nil { return }
-		if err = db.Rekey( partial , cfg.SecretKey , root , cfg.EncryptAtRest , models.RekeyRecord( cfg.SecretKey , root ) ); err != nil { return }
+		if err = db.Rekey( partial , cfg.SecretKey , root , cfg.EncryptAtRest , models.RekeyInstanceRecord( cfg.SecretKey , root , cfg.SecretKey , cfg.SecretKey ) ); err != nil { return }
 		if err = os.Rename( partial , instance_path ); err != nil { return }
 	}
 
