@@ -32,6 +32,7 @@ Every tool POST /mcp offers. Written by scripts/api_docs.sh from the registered 
 | [`admin_edit_person`](#admin_edit_person) | [`POST /api/admin/people/{person_id}`](api.md#post-apiadminpeopleperson_id) | admin keys | Rename a person (admin) |
 | [`admin_get_theme_defaults`](#admin_get_theme_defaults) | [`GET /api/admin/theme-defaults`](api.md#get-apiadmintheme-defaults) | admin keys | Default themes (admin) |
 | [`admin_grant_project`](#admin_grant_project) | [`POST /api/admin/projects/{project_id}/grant/{user_id}`](api.md#post-apiadminprojectsproject_idgrantuser_id) | admin keys | Put someone on a project (admin) |
+| [`admin_import_user_data`](#admin_import_user_data) | [`POST /api/admin/users/{user_id}/import-from`](api.md#post-apiadminusersuser_idimport-from) | admin keys | Import someone's data into an account (admin) |
 | [`admin_link_people`](#admin_link_people) | [`POST /api/admin/people/link`](api.md#post-apiadminpeoplelink) | admin keys | Link accounts to one person (admin) |
 | [`admin_link_remote_user`](#admin_link_remote_user) | [`POST /api/admin/projects/{project_id}/link/{user_id}`](api.md#post-apiadminprojectsproject_idlinkuser_id) | admin keys | Match someone to their account on a project (admin) |
 | [`admin_list_catalog`](#admin_list_catalog) | [`GET /api/admin/projects`](api.md#get-apiadminprojects) | admin keys | The catalog (admin) |
@@ -410,6 +411,7 @@ Make a new account from an existing one: the same role, expiry, shortcuts and th
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
+| `copy_data` | boolean | no |  | Also copy what the source has inside each app, on apps that can (capability user_data_copy). Others get an empty account. |
 | `display_name` | string | no | at most 80 characters | The copy's name. Left out: the source's name followed by (copy). |
 | `dry_run` | boolean | no |  | Answer what would happen, and change nothing. |
 | `expires_in_minutes` | integer or null | no | 0 to 525600 | 0 never expires. Default auth.login_token_ttl_seconds for a link that works once, auth.multi_use_login_token_ttl_seconds otherwise. |
@@ -468,6 +470,26 @@ Make someone an account on the project now, as if they had joined, optionally vi
 | `project_id` | integer | yes | at least 1 | The project's id, from GET /api/projects (list_projects over MCP). |
 | `role` | string | no | one of `user`, `viewer` | Their role on the project. Default user; viewer (view only) needs an app that has it. |
 | `user_id` | integer | yes | at least 1 | The account's id here. |
+
+## admin_import_user_data
+
+On each app both accounts are on, the app copies what from_user_id has there into this account's account there (apps with capability user_data_copy; others are skipped). Each app copies all of it or none. Names the target already has follow on_name_clash. Apps only the source is on are skipped: give the target access first. Neither account may be the owner or a service account (409), and only the owner acts on an admin (403). dry_run asks each app what it would copy.
+
+|  |  |
+|---|---|
+| Route | [`POST /api/admin/users/{user_id}/import-from`](api.md#post-apiadminusersuser_idimport-from) |
+| Read only | no |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `dry_run` | boolean | no |  | Ask each app what it would copy, and change nothing. |
+| `from_user_id` | integer | yes | at least 1 | The account whose data is copied, from GET /api/admin/users. |
+| `on_name_clash` | string | no | one of `suffix`, `merge`, `skip`; default `suffix` | When the target already has a record of the same name: suffix copies it with (from <name>) added; merge puts the items into the existing one where the app can; skip leaves it out. |
+| `skip_project_ids` | array of integer | no |  | Apps to leave out. Left out: every app both people are on. |
+| `user_id` | integer | yes | at least 1 | The account's id, from GET /api/admin/users (admin_list_users over MCP). |
 
 ## admin_link_people
 

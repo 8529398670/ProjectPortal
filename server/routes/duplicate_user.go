@@ -1,6 +1,7 @@
 package routes
 
 import (
+	context "context"
 	errors "errors"
 	slices "slices"
 	sort "sort"
@@ -34,6 +35,7 @@ type duplicateUserRequest struct {
 	userIDPath
 	DisplayName    string   `json:"display_name,omitempty" jsonschema:"maxLength=80" jsonschema_description:"The copy's name. Left out: the source's name followed by (copy)." error:"display name must be 1-80 characters"`
 	SkipProjectIDs []uint64 `json:"skip_project_ids,omitempty" jsonschema:"maxItems=500" jsonschema_description:"Apps the source is on that the copy should not get an account on. Left out: every one." error:"skip_project_ids must be a list of project ids"`
+	CopyData       bool     `json:"copy_data,omitempty" jsonschema_description:"Also copy what the source has inside each app, on apps that can (capability user_data_copy). Others get an empty account."`
 	DryRun         bool     `json:"dry_run,omitempty" jsonschema_description:"Answer what would happen, and change nothing."`
 	models.LoginLinkRequest
 }
@@ -45,6 +47,9 @@ type duplicatedApp struct {
 	Role      string `json:"role" jsonschema_description:"The copy's role there."`
 	Status    string `json:"status" jsonschema:"enum=added,enum=will_add,enum=skipped,enum=failed" jsonschema_description:"added: made; will_add: a dry run would make it; skipped: not made, see note; failed: the app refused or did not answer, see note."`
 	Note      string `json:"note" jsonschema_description:"Why it was skipped or failed, or what differs from the source. Empty otherwise."`
+	Data      string `json:"data" jsonschema:"enum=off,enum=copied,enum=will_copy,enum=not_supported,enum=failed" jsonschema_description:"Their data in the app: off when copy_data was not asked for; copied; will_copy on a dry run; not_supported when the app cannot copy it yet; failed, see data_note."`
+	DataNote  string `json:"data_note" jsonschema_description:"Why the data was not copied, or what the app left out. Empty otherwise."`
+	DataCount int    `json:"data_count" jsonschema_description:"How many records were copied or merged."`
 }
 
 func ( duplicatedApp ) APIName() ( name string ) { name = "DuplicatedApp"; return }
@@ -109,7 +114,7 @@ func ( handlers *Handlers ) duplicateUser( c fiber.Ctx , in *duplicateUserReques
 		return
 	}
 	if err = handlers.accountRoom( c ); err != nil { return }
-	targets , rows , err := handlers.duplicateTargets( c , source , in.SkipProjectIDs )
+	targets , rows , err := handlers.duplicateTargets( c , source , in.SkipProjectIDs , in.CopyData )
 	if err != nil { return }
 
 	reply = &duplicateUserReply{
@@ -151,7 +156,7 @@ func ( handlers *Handlers ) duplicateUser( c fiber.Ctx , in *duplicateUserReques
 
 // duplicateTargets sorts the apps the source is on into those the copy gets
 // an account on, and rows for those it does not, with the reason.
-func ( handlers *Handlers ) duplicateTargets( c fiber.Ctx , source *models.User , skip []uint64 ) ( targets []*duplicateTarget , rows []duplicatedApp , err error ) {
+func ( handlers *Handlers ) duplicateTargets( c fiber.Ctx , source *models.User , skip []uint64 , copy_data bool ) ( targets []*duplicateTarget , rows []duplicatedApp , err error ) {
 	memberships , err := models.MembershipsOf( handlers.store( c ) , source.ID )
 	if err != nil { return }
 	via_key := security.ActorFrom( c ).ViaAPIKey()
@@ -162,7 +167,7 @@ func ( handlers *Handlers ) duplicateTargets( c fiber.Ctx , source *models.User 
 		if get_err != nil || project.Deleted() { continue }
 		role := strings.TrimSpace( membership.RemoteRole )
 		if role == "" { role = remoteRoleUser }
-		row := duplicatedApp{ ProjectID: project.ID , Name: project.Name , Role: role , Status: duplicateSkipped }
+		row := duplicatedApp{ ProjectID: project.ID , Name: project.Name , Role: role , Status: duplicateSkipped , Data: dataOff }
 		if role == remoteRoleInstanceAdmin {
 			role , row.Role = remoteRoleAdmin , remoteRoleAdmin
 			row.Note = "an admin there: only the owner makes an instance admin, in the app"
@@ -192,6 +197,12 @@ func ( handlers *Handlers ) duplicateTargets( c fiber.Ctx , source *models.User 
 			continue
 		}
 		row.Status = duplicateWillAdd
+		if copy_data {
+			row.Data = dataWillCopy
+			if remote.Has( project.Capabilities , remote.CapUserDataCopy ) == false {
+				row.Data , row.DataNote = dataNotSupported , "this app cannot copy a person's data yet: it needs the webserver-upgrade"
+			}
+		}
 		target := &duplicateTarget{ project: project , membership: membership , key: key , row: row }
 		if at := membership.RemoteExpiresAt; at != nil && at.After( time.Now() ) && remote.Has( project.Capabilities , remote.CapAccountExpiry ) {
 			target.expires_at = at
@@ -206,8 +217,10 @@ func ( handlers *Handlers ) duplicateTargets( c fiber.Ctx , source *models.User 
 func ( handlers *Handlers ) addDuplicateAccounts( c fiber.Ctx , user *models.User , targets []*duplicateTarget ) ( rows []duplicatedApp ) {
 	type made struct {
 		target *duplicateTarget
-		link   *remote.Link
-		err    error
+		link     *remote.Link
+		err      error
+		copied   *remote.DataCopy
+		copy_err error
 	}
 	results := make( []made , len( targets ) )
 	var wait sync.WaitGroup
@@ -219,6 +232,11 @@ func ( handlers *Handlers ) addDuplicateAccounts( c fiber.Ctx , user *models.Use
 			defer cancel()
 			link , create_err := remote.CreateUserAs( ctx , target.project.BaseURL , target.key , remote.NewAccount{ Name: user.DisplayName , Role: target.row.Role , ExpiresAt: target.expires_at } )
 			results[ index ] = made{ target: target , link: link , err: create_err }
+			if create_err != nil || target.row.Data != dataWillCopy { return }
+			copy_ctx , copy_cancel := dataCopyContext()
+			defer copy_cancel()
+			results[ index ].copied , results[ index ].copy_err = remote.CopyUserData( copy_ctx , target.project.BaseURL , target.key ,
+				link.RemoteUserID , target.membership.RemoteUserID , remote.ClashSuffix , false )
 		}( index , target )
 	}
 	wait.Wait()
@@ -241,11 +259,47 @@ func ( handlers *Handlers ) addDuplicateAccounts( c fiber.Ctx , user *models.Use
 			continue
 		}
 		row.Status = duplicateAdded
+		if row.Data == dataWillCopy {
+			if result.copy_err != nil {
+				row.Data , row.DataNote = dataFailed , handlers.remoteRefusal( c , result.target.project , result.copy_err , true ).Error()
+			} else {
+				row.Data = dataCopied
+				row.DataCount , row.DataNote = dataSummary( result.copied )
+			}
+		}
 		rows = append( rows , row )
 		handlers.audit( c , logs.KindAdmin , "project account made" , fiber.Map{
 			"project_id": result.target.project.ID , "remote_user_id": result.link.RemoteUserID , "role": row.Role , "user_id": user.ID ,
 		} )
 	}
+	return
+}
+
+const (
+	dataOff          = "off"
+	dataCopied       = "copied"
+	dataWillCopy     = "will_copy"
+	dataNotSupported = "not_supported"
+	dataFailed       = "failed"
+)
+
+// A copy of a person's data inside an app moves every record and file they
+// have there, so it may take far longer than any other call to an app.
+const dataCopyTimeout = 5 * time.Minute
+
+func dataCopyContext() ( ctx context.Context , cancel context.CancelFunc ) {
+	ctx , cancel = context.WithTimeout( context.Background() , dataCopyTimeout )
+	return
+}
+
+// dataSummary is how many records a copy moved, and a note naming what the
+// app left out.
+func dataSummary( copied *remote.DataCopy ) ( count int , note string ) {
+	if copied == nil { return }
+	for _ , part := range copied.Parts { count += part.Copied + part.Merged }
+	left := []string{}
+	for _ , part := range copied.NotCopied { left = append( left , part.Name + " (" + part.Reason + ")" ) }
+	if len( left ) > 0 { note = "not copied: " + strings.Join( left , "; " ) }
 	return
 }
 

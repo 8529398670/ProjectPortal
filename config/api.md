@@ -1360,6 +1360,7 @@ Off by default. When on, the key may ask POST /api/account/login-link for a link
 | POST | [`/api/admin/users/{user_id}/disabled`](#post-apiadminusersuser_iddisabled) | Disable or enable a user | browser session or API key, admins |
 | POST | [`/api/admin/users/{user_id}/duplicate`](#post-apiadminusersuser_idduplicate) | Duplicate an account | browser session or API key, admins |
 | POST | [`/api/admin/users/{user_id}/expiry`](#post-apiadminusersuser_idexpiry) | Set when an account expires | browser session or API key, admins |
+| POST | [`/api/admin/users/{user_id}/import-from`](#post-apiadminusersuser_idimport-from) | Import someone's data into an account | browser session or API key, admins |
 | POST | [`/api/admin/users/{user_id}/reissue-login`](#post-apiadminusersuser_idreissue-login) | A new login link for an account | browser session or API key, admins |
 | POST | [`/api/admin/users/{user_id}/rename`](#post-apiadminusersuser_idrename) | Rename someone | browser session or API key, admins |
 | POST | [`/api/admin/users/{user_id}/reset-two-factor`](#post-apiadminusersuser_idreset-two-factor) | Turn off an account's two-factor | browser session or API key, admins |
@@ -1602,6 +1603,7 @@ Make a new account from an existing one: the same role, expiry, shortcuts and th
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
+| `copy_data` | boolean | no |  | Also copy what the source has inside each app, on apps that can (capability user_data_copy). Others get an empty account. |
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
 | `display_name` | string | no | at most 80 characters | The copy's name. Left out: the source's name followed by (copy). |
 | `dry_run` | boolean | no |  | Answer what would happen, and change nothing. |
@@ -1644,6 +1646,38 @@ expires_at is when the account stops working (RFC 3339), or null for never. Once
 |---|---|---|---|---|
 | `expires_at` | string (date-time) or null | yes |  | null when it never expires. |
 | `ok` | boolean | yes |  |  |
+
+### POST /api/admin/users/{user_id}/import-from
+
+Import someone's data into an account
+
+On each app both accounts are on, the app copies what from_user_id has there into this account's account there (apps with capability user_data_copy; others are skipped). Each app copies all of it or none. Names the target already has follow on_name_clash. Apps only the source is on are skipped: give the target access first. Neither account may be the owner or a service account (409), and only the owner acts on an admin (403). dry_run asks each app what it would copy.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`admin_import_user_data`](mcp.md#admin_import_user_data) |
+| Errors | 400, 401, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `user_id` | path | integer | yes | at least 1 | The account's id, from GET /api/admin/users (admin_list_users over MCP). |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `dry_run` | boolean | no |  | Ask each app what it would copy, and change nothing. |
+| `from_user_id` | integer | yes | at least 1 | The account whose data is copied, from GET /api/admin/users. |
+| `on_name_clash` | string | no | one of `suffix`, `merge`, `skip`; default `suffix` | When the target already has a record of the same name: suffix copies it with (from <name>) added; merge puts the items into the existing one where the app can; skip leaves it out. |
+| `skip_project_ids` | array of integer | no |  | Apps to leave out. Left out: every app both people are on. |
+
+**Reply 200**: Success
+
+[`ImportedData`](#importeddata).
 
 ### POST /api/admin/users/{user_id}/reissue-login
 
@@ -5603,6 +5637,9 @@ The shapes the routes above refer to by name.
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
+| `data` | string | yes | one of `off`, `copied`, `will_copy`, `not_supported`, `failed` | Their data in the app: off when copy_data was not asked for; copied; will_copy on a dry run; not_supported when the app cannot copy it yet; failed, see data_note. |
+| `data_count` | integer | yes |  | How many records were copied or merged. |
+| `data_note` | string | yes |  | Why the data was not copied, or what the app left out. Empty otherwise. |
 | `name` | string | yes |  |  |
 | `note` | string | yes |  | Why it was skipped or failed, or what differs from the source. Empty otherwise. |
 | `project_id` | integer | yes |  |  |
@@ -5696,6 +5733,33 @@ The shapes the routes above refer to by name.
 | `names[].created_at` | string (date-time) | yes |  |  |
 | `names[].name` | string | yes |  |  |
 | `names[].target` | string | yes |  |  |
+
+### ImportedApp
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `name` | string | yes |  |  |
+| `note` | string | yes |  | Why it was skipped or failed, or what the app does not copy. Empty otherwise. |
+| `parts` | array of [`ImportedPart`](#importedpart) | yes |  | Per kind of record, what was (or on a dry run would be) copied. |
+| `project_id` | integer | yes |  |  |
+| `status` | string | yes | one of `copied`, `will_copy`, `skipped`, `failed` | copied; will_copy on a dry run; skipped, see note; failed: the app refused or did not answer, see note. |
+
+### ImportedData
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `apps` | array of [`ImportedApp`](#importedapp) | yes |  | Each app the source is on, by name. |
+| `dry_run` | boolean | yes |  |  |
+
+### ImportedPart
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `clashes` | array of string | yes |  | Names the target already had. |
+| `copied` | integer | yes |  |  |
+| `merged` | integer | yes |  |  |
+| `name` | string | yes |  |  |
+| `skipped` | integer | yes |  |  |
 
 ### Instance
 

@@ -803,6 +803,10 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "copy_data": {
+            "description": "Also copy what the source has inside each app, on apps that can (capability user_data_copy). Others get an empty account.",
+            "type": "boolean"
+          },
           "display_name": {
             "description": "The copy's name. Left out: the source's name followed by (copy).",
             "maxLength": 80,
@@ -954,6 +958,61 @@
       "name": "admin_grant_project",
       "route": "POST /api/admin/projects/{project_id}/grant/{user_id}",
       "title": "Put someone on a project (admin)"
+    },
+    {
+      "adminOnly": true,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Import someone's data into an account (admin)"
+      },
+      "description": "On each app both accounts are on, the app copies what from_user_id has there into this account's account there (apps with capability user_data_copy; others are skipped). Each app copies all of it or none. Names the target already has follow on_name_clash. Apps only the source is on are skipped: give the target access first. Neither account may be the owner or a service account (409), and only the owner acts on an admin (403). dry_run asks each app what it would copy.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "dry_run": {
+            "description": "Ask each app what it would copy, and change nothing.",
+            "type": "boolean"
+          },
+          "from_user_id": {
+            "description": "The account whose data is copied, from GET /api/admin/users.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "on_name_clash": {
+            "default": "suffix",
+            "description": "When the target already has a record of the same name: suffix copies it with (from <name>) added; merge puts the items into the existing one where the app can; skip leaves it out.",
+            "enum": [
+              "suffix",
+              "merge",
+              "skip"
+            ],
+            "type": "string"
+          },
+          "skip_project_ids": {
+            "description": "Apps to leave out. Left out: every app both people are on.",
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "user_id": {
+            "description": "The account's id, from GET /api/admin/users (admin_list_users over MCP).",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from_user_id",
+          "user_id"
+        ],
+        "type": "object"
+      },
+      "name": "admin_import_user_data",
+      "route": "POST /api/admin/users/{user_id}/import-from",
+      "title": "Import someone's data into an account (admin)"
     },
     {
       "adminOnly": true,

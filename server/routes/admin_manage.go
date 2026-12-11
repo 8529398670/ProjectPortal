@@ -46,6 +46,7 @@ var capabilityNames = map[string]string{
 	remote.CapInviteLinks:   "invite links",
 	remote.CapKeySignIn:     "signing in with your own key",
 	remote.CapKeyRotation:   "key rotation",
+	remote.CapUserDataCopy:  "copying a person's data",
 }
 
 // managedProject is a project an admin is about to act on, with its admin

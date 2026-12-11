@@ -13,6 +13,20 @@ Newest entries go at the top of each section.
 
 ## All catalog apps (go-webserver / python-webserver)
 
+### 2026-12-11, plan to paste: user_data_copy (copy one person's data to another)
+
+ProjectPortal's Duplicate (with "copy their data too") and Import data call
+`POST /api/admin/users/{user_id}/copy-from` on apps that list capability
+`user_data_copy`; others get an empty account, or are skipped. The contract
+and the template work are in `PROMPT-user-data-copy.md` (in progress in the
+skills repo as of this entry). After it lands, each app needs:
+1. the webserver-upgrade that brings the route and the user-data registry;
+2. its own parts registered: each record type it keeps per person, with the
+   one-line helper where records carry `user_id` and `name`, a custom `Copy`
+   where records point at other records, and shared records (games, chats)
+   registered as not copied with a reason;
+3. Check now in ProjectPortal's Catalog, so the portal sees the capability.
+
 ### 2026-12-11, status: owner 2FA and control apps
 
 Owner two-factor is on (control side) and the portal holds a working control key

@@ -485,6 +485,11 @@ const App = {
         text: I18n.get( "admin.duplicate_button" ),
         on: { click: () => App.onDuplicateUser( user ) },
       } );
+      const importButton = !duplicateButton ? null : Dom.el( "button" , {
+        class: "btn btn-sm btn-outline-secondary",
+        text: I18n.get( "admin.import_button" ),
+        on: { click: () => App.onImportUserData( user ) },
+      } );
 
       // A link they could still use: stop it without making another.
       const cancelLinkButton = !user.login_link || !mayLink ? null : Dom.el( "button" , {
@@ -687,6 +692,7 @@ const App = {
             appsButton,
             reissueButton,
             duplicateButton,
+            importButton,
             cancelLinkButton,
             sessionsButton,
             passwordButton,
@@ -706,13 +712,14 @@ const App = {
   async onDuplicateUser( user ) {
     let plan;
     try {
-      plan = await Api.duplicateUser( user.id , { dry_run: true } );
+      plan = await Api.duplicateUser( user.id , { dry_run: true , copy_data: true } );
     } catch ( error ) {
       this.showError( error.message );
       return;
     }
     const roleLabel = ( role ) => I18n.get( "admin.role_" + role ) || role;
     const offered = plan.apps.filter( ( app ) => app.status === "will_add" );
+    const copyable = offered.some( ( app ) => app.data === "will_copy" );
     const skipped = plan.apps.filter( ( app ) => app.status !== "will_add" );
     const listed = ( apps ) => apps.map( ( app ) => app.name + ( app.note ? " (" + app.note + ")" : "" ) ).join( "; " );
     const fields = [ { name: "display_name" , label: I18n.get( "admin.duplicate_name_label" ) , value: plan.display_name ,
@@ -721,9 +728,11 @@ const App = {
       fields.push( { name: "apps" , type: "checks" , label: I18n.get( "admin.duplicate_apps_label" ) ,
         value: offered.map( ( app ) => app.project_id ) ,
         options: offered.map( ( app ) => ( { value: app.project_id ,
-          label: I18n.get( "admin.duplicate_app_option" ).replace( "{app}" , () => app.name ).replace( "{role}" , () => roleLabel( app.role ) ) } ) ) ,
+          label: I18n.get( app.data === "will_copy" ? "admin.duplicate_app_data" : "admin.duplicate_app_option" )
+            .replace( "{app}" , () => app.name ).replace( "{role}" , () => roleLabel( app.role ) ) } ) ) ,
         help: skipped.length ? I18n.get( "admin.duplicate_skipped_help" ).replace( "{list}" , () => listed( skipped ) ) : "" } );
     }
+    if ( copyable ) fields.push( { name: "copy_data" , type: "checkbox" , label: I18n.get( "admin.duplicate_copy_data" ) , value: true } );
     const made = await Dom.form( {
       title: I18n.get( "admin.duplicate_heading" ).replace( "{name}" , () => user.display_name ),
       submit: I18n.get( "admin.duplicate_go" ),
@@ -731,7 +740,7 @@ const App = {
       save: ( values ) => {
         const chosen = values.apps || [];
         const skip = offered.map( ( app ) => app.project_id ).filter( ( id ) => !chosen.includes( id ) );
-        return Api.duplicateUser( user.id , { display_name: values.display_name , skip_project_ids: skip } );
+        return Api.duplicateUser( user.id , { display_name: values.display_name , skip_project_ids: skip , copy_data: Boolean( values.copy_data ) } );
       },
     } );
     if ( made === null ) return;
@@ -742,8 +751,73 @@ const App = {
       this.showError( I18n.get( "admin.duplicate_failed" ).replace( "{list}" , () => listed( failed ) ) );
       return;
     }
+    const dataFailed = made.apps.filter( ( app ) => app.data === "failed" ).map( ( app ) => ( { name: app.name , note: app.data_note } ) );
+    if ( dataFailed.length ) {
+      this.showError( I18n.get( "admin.duplicate_data_failed" ).replace( "{list}" , () => listed( dataFailed ) ) );
+      return;
+    }
     const added = made.apps.filter( ( app ) => app.status === "added" ).length;
     Dom.toast( I18n.get( "admin.duplicate_done_toast" ).replace( "{name}" , () => made.display_name ).replace( "{count}" , () => String( added ) ) , "ok" );
+  },
+
+  // Import data asks each app what it would copy first (a dry run), says
+  // so, and copies only once confirmed.
+  async onImportUserData( user ) {
+    let people;
+    try {
+      people = ( await Api.listUsers( 0 , {} ) ).users.filter( ( other ) => other.id !== user.id && !other.owner && other.kind === "person" );
+    } catch ( error ) {
+      this.showError( error.message );
+      return;
+    }
+    if ( !people.length ) {
+      this.showError( I18n.get( "admin.import_no_people" ) );
+      return;
+    }
+    const named = ( key ) => I18n.get( key ).replace( "{name}" , () => user.display_name );
+    const choice = await Dom.form( {
+      title: named( "admin.import_heading" ),
+      submit: I18n.get( "admin.import_check" ),
+      fields: [
+        { name: "from_user_id" , type: "select" , label: I18n.get( "admin.import_from_label" ) , help: I18n.get( "admin.import_help" ) ,
+          options: people.map( ( other ) => ( { value: String( other.id ) , label: other.display_name } ) ) },
+        { name: "on_name_clash" , type: "select" , label: named( "admin.import_clash_label" ) ,
+          options: [ "suffix" , "merge" , "skip" ].map( ( mode ) => ( { value: mode , label: named( "admin.import_clash_" + mode ) } ) ) },
+      ],
+      save: async ( values ) => {
+        const body = { from_user_id: Number( values.from_user_id ) , on_name_clash: values.on_name_clash };
+        const plan = await Api.importUserData( user.id , Object.assign( { dry_run: true } , body ) );
+        return { body , plan };
+      },
+    } );
+    if ( choice === null ) return;
+    const listed = ( apps ) => apps.map( ( app ) => app.name + ( app.note ? " (" + app.note + ")" : "" ) ).join( "; " );
+    const ready = choice.plan.apps.filter( ( app ) => app.status === "will_copy" );
+    if ( !ready.length ) {
+      this.showError( I18n.get( "admin.import_nothing" ).replace( "{list}" , () => listed( choice.plan.apps ) ) );
+      return;
+    }
+    const lines = ready.map( ( app ) => {
+      const count = app.parts.reduce( ( sum , part ) => sum + part.copied + part.merged , 0 );
+      const clashes = app.parts.reduce( ( sum , part ) => sum + part.clashes.length , 0 );
+      let line = I18n.get( "admin.import_app_line" ).replace( "{app}" , () => app.name ).replace( "{count}" , () => String( count ) );
+      if ( clashes ) line += ", " + I18n.get( "admin.import_app_clashes" ).replace( "{count}" , () => String( clashes ) );
+      return line;
+    } );
+    const question = named( "admin.import_confirm" ).replace( "{summary}" , () => lines.join( "; " ) );
+    if ( !( await Dom.confirm( question ) ) ) return;
+    try {
+      const done = await Api.importUserData( user.id , choice.body );
+      const failed = done.apps.filter( ( app ) => app.status === "failed" );
+      if ( failed.length ) {
+        this.showError( I18n.get( "admin.import_failed" ).replace( "{list}" , () => listed( failed ) ) );
+        return;
+      }
+      const copied = done.apps.filter( ( app ) => app.status === "copied" ).length;
+      Dom.toast( named( "admin.import_done_toast" ).replace( "{count}" , () => String( copied ) ) , "ok" );
+    } catch ( error ) {
+      this.showError( error.message );
+    }
   },
 
   async onProjectAccountsOff( user ) {

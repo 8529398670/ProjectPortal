@@ -579,6 +579,13 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Role: apidoc.Admin,
 		Errors: []int{ 400 , 401 , 403 , 404 },
 	} , handlers.setUserExpiry , handlers.Guard.RequireAdmin )
+	apidoc.Mount( app , "POST" , "/api/admin/users/{user_id}/import-from" , apidoc.Op{
+		Summary: "Import someone's data into an account",
+		Description: "On each app both accounts are on, the app copies what from_user_id has there into this account's account there (apps with capability user_data_copy; others are skipped). Each app copies all of it or none. Names the target already has follow on_name_clash. Apps only the source is on are skipped: give the target access first. Neither account may be the owner or a service account (409), and only the owner acts on an admin (403). dry_run asks each app what it would copy.",
+		Tag: "Admin",
+		Role: apidoc.Admin,
+		Errors: []int{ 400 , 401 , 403 , 404 , 409 },
+	} , handlers.importData , handlers.Guard.RequireAdmin )
 	apidoc.Mount( app , "GET" , "/api/admin/users/{user_id}/keys" , apidoc.Op{
 		Summary: "An account's keys",
 		Description: "One account's keys, revoked and expired ones included, newest first. Each row says which key minted it (minted_by_key, empty when a person made it). Needs a browser session or a key with may_mint_keys; any other key gets 403 key_minting_off. Follows the owner ladder: nobody lists the owner's keys this way, and only the owner lists another admin's.",
@@ -1588,6 +1595,12 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 		Name: "admin_grant_project",
 		Title: "Put someone on a project (admin)",
 		Description: "Make someone an account on the project now, as if they had joined, optionally view only or expiring, and allow them the project. They sign in from their own list; no link is handed to you.",
+		AdminOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/users/{user_id}/import-from" , handlers.importData , mcp.Tool{
+		Name: "admin_import_user_data",
+		Title: "Import someone's data into an account (admin)",
+		Description: "On each app both accounts are on, the app copies what from_user_id has there into this account's account there (apps with capability user_data_copy; others are skipped). Each app copies all of it or none. Names the target already has follow on_name_clash. Apps only the source is on are skipped: give the target access first. Neither account may be the owner or a service account (409), and only the owner acts on an admin (403). dry_run asks each app what it would copy.",
 		AdminOnly: true,
 	} , nil ) )
 	server.Register( mcp.ForRoute( "POST /api/admin/people/link" , handlers.linkPeople , mcp.Tool{

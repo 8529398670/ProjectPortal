@@ -629,6 +629,25 @@
       },
       "DuplicatedApp": {
         "properties": {
+          "data": {
+            "description": "Their data in the app: off when copy_data was not asked for; copied; will_copy on a dry run; not_supported when the app cannot copy it yet; failed, see data_note.",
+            "enum": [
+              "off",
+              "copied",
+              "will_copy",
+              "not_supported",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "data_count": {
+            "description": "How many records were copied or merged.",
+            "type": "integer"
+          },
+          "data_note": {
+            "description": "Why the data was not copied, or what the app left out. Empty otherwise.",
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -655,6 +674,9 @@
           }
         },
         "required": [
+          "data",
+          "data_count",
+          "data_note",
           "name",
           "note",
           "project_id",
@@ -1055,6 +1077,95 @@
         },
         "required": [
           "names"
+        ],
+        "type": "object"
+      },
+      "ImportedApp": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "description": "Why it was skipped or failed, or what the app does not copy. Empty otherwise.",
+            "type": "string"
+          },
+          "parts": {
+            "description": "Per kind of record, what was (or on a dry run would be) copied.",
+            "items": {
+              "$ref": "#/components/schemas/ImportedPart"
+            },
+            "type": "array"
+          },
+          "project_id": {
+            "type": "integer"
+          },
+          "status": {
+            "description": "copied; will_copy on a dry run; skipped, see note; failed: the app refused or did not answer, see note.",
+            "enum": [
+              "copied",
+              "will_copy",
+              "skipped",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "note",
+          "parts",
+          "project_id",
+          "status"
+        ],
+        "type": "object"
+      },
+      "ImportedData": {
+        "properties": {
+          "apps": {
+            "description": "Each app the source is on, by name.",
+            "items": {
+              "$ref": "#/components/schemas/ImportedApp"
+            },
+            "type": "array"
+          },
+          "dry_run": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "apps",
+          "dry_run"
+        ],
+        "type": "object"
+      },
+      "ImportedPart": {
+        "properties": {
+          "clashes": {
+            "description": "Names the target already had.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "copied": {
+            "type": "integer"
+          },
+          "merged": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "skipped": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "clashes",
+          "copied",
+          "merged",
+          "name",
+          "skipped"
         ],
         "type": "object"
       },
@@ -10946,6 +11057,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "copy_data": {
+                    "description": "Also copy what the source has inside each app, on apps that can (capability user_data_copy). Others get an empty account.",
+                    "type": "boolean"
+                  },
                   "csrf_token": {
                     "description": "From GET /api/me. Browser sessions only.",
                     "type": "string"
@@ -11140,6 +11255,117 @@
           }
         ],
         "summary": "Set when an account expires",
+        "tags": [
+          "Admin"
+        ],
+        "x-required-role": "admin"
+      }
+    },
+    "/api/admin/users/{user_id}/import-from": {
+      "post": {
+        "description": "On each app both accounts are on, the app copies what from_user_id has there into this account's account there (apps with capability user_data_copy; others are skipped). Each app copies all of it or none. Names the target already has follow on_name_clash. Apps only the source is on are skipped: give the target access first. Neither account may be the owner or a service account (409), and only the owner acts on an admin (403). dry_run asks each app what it would copy.",
+        "operationId": "post_api_admin_users_user_id_import_from",
+        "parameters": [
+          {
+            "description": "The account's id, from GET /api/admin/users (admin_list_users over MCP).",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "dry_run": {
+                    "description": "Ask each app what it would copy, and change nothing.",
+                    "type": "boolean"
+                  },
+                  "from_user_id": {
+                    "description": "The account whose data is copied, from GET /api/admin/users.",
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "on_name_clash": {
+                    "default": "suffix",
+                    "description": "When the target already has a record of the same name: suffix copies it with (from <name>) added; merge puts the items into the existing one where the app can; skip leaves it out.",
+                    "enum": [
+                      "suffix",
+                      "merge",
+                      "skip"
+                    ],
+                    "type": "string"
+                  },
+                  "skip_project_ids": {
+                    "description": "Apps to leave out. Left out: every app both people are on.",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "maxItems": 500,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "from_user_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportedData"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Import someone's data into an account",
         "tags": [
           "Admin"
         ],

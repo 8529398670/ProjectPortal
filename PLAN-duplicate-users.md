@@ -14,7 +14,12 @@ Two layers:
   copies one account's data to another inside one app instance. ProjectPortal
   uses it where an app lists it.
 
-Status: layer 1 built (route, UI, tests), not yet deployed. Changes from
+Status: layer 1 built and live. Layer 2: ProjectPortal's side built
+(`remote.CopyUserData`, `copy_data` on Duplicate, `POST
+/api/admin/users/{user_id}/import-from`, UI, tests against a fake app); the
+template side is specified in `PROMPT-user-data-copy.md`. Until an app takes
+that upgrade, it shows as "starts empty" / "needs the webserver-upgrade".
+Whether an app can copy is read from its last recorded check, not asked live. Changes from
 the plan below, made while building it:
 - No `username` on the copy: a username only exists with a password, and
   the copy has none, so nothing can clash.

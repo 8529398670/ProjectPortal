@@ -797,6 +797,28 @@ admin:
   # {list} is each app left out, with why.
   duplicate_skipped_help: "Not copied: {list}"
   duplicate_failed: "The copy was made, but not on: {list}"
+  duplicate_copy_data: "Also copy their data in each app, where the app can"
+  # After an app's name, when that app can copy the person's data.
+  duplicate_app_data: "{app} ({role}, data can be copied)"
+  duplicate_data_failed: "The copy was made, but its data was not copied on: {list}"
+  # Import data: copy one person's data into another's, app by app.
+  import_button: "Import data"
+  import_heading: "Import data into {name}"
+  import_from_label: "Copy the data of"
+  import_help: "On each app both are on, the app copies everything or nothing. Nothing of theirs is changed or removed."
+  import_clash_label: "When {name} already has something of the same name"
+  import_clash_suffix: "Keep both: add (from <their name>) to the copy"
+  import_clash_merge: "Merge into the existing one, where the app can"
+  import_clash_skip: "Keep {name}'s, leave the copy out"
+  import_check: "Check"
+  import_no_people: "There is nobody else whose data can be copied."
+  # One line per app in the confirm question.
+  import_app_line: "{app}: {count} records"
+  import_app_clashes: "{count} names already taken"
+  import_confirm: "Copy into {name}? {summary}"
+  import_nothing: "Nothing can be copied: {list}"
+  import_done_toast: "Copied into {name} on {count} apps."
+  import_failed: "Not copied on: {list}"
   duplicate_done_toast: "{name} was made, with {count} apps."
   # The New link dialog: its heading, and the line under the choices.
   reissue_heading: "New login link for {name}"
