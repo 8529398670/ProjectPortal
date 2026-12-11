@@ -16,7 +16,7 @@ Newest entries go at the top of each section.
 ### 2026-12-11, status: owner 2FA and control apps
 
 Owner two-factor is on (control side) and the portal holds a working control key
-for 18 apps: AIS Counter, Backroad Route Finder, Catan, Connections, E2EEDB,
+for 20 apps (adds Rig Trainer, MRI Knowledge Explorer): AIS Counter, Backroad Route Finder, Catan, Connections, E2EEDB,
 GetSetServer, Image Upload Server, Media Tracker, PDF Tools, PRMA, Photo Editor,
 QR Code Organizer, Sudoku, TodoBoard, Vocab Trainer, VideoToSlides, World of
 Flags, WSWO History. `auth.two_factor` was switched on in the live config of QR
@@ -43,8 +43,8 @@ Done on 2026-12-11:
 Open:
 - E2EEDB: leaves `instance_admin_sign_in` off on purpose (reissue-login stays
   session-only, `server/routes/account.go`). The portal note about it is expected.
-- Rig Trainer, MRI Experiment Designer, MRI Knowledge Explorer: instances
-  upgrade in progress.
+- MRI Experiment Designer: on instances (live move done 2026-12-11); owner 2FA
+  and Connect still to do. Rig Trainer and MRI Knowledge Explorer are connected.
 - Rook: drifted too far from the template for an upgrade (deleted core files,
   old two-part sign-in, superadmin model). To be rebuilt on the current
   template, moving to the owner / instance_admin / admin ladder.
