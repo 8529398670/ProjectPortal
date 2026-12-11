@@ -13,6 +13,25 @@ Newest entries go at the top of each section.
 
 ## All catalog apps (go-webserver / python-webserver)
 
+### 2026-12-11, status: owner 2FA and control apps
+
+Owner two-factor is on (control side) and the portal holds a working control key
+for: AIS Counter, Backroad Route Finder, E2EEDB, GetSetServer, Image Upload
+Server, Media Tracker, PDF Tools, PRMA, Photo Editor, QR Code Organizer,
+TodoBoard, WSWO History. `auth.two_factor` was switched on in the live config of
+QR Code Organizer, Media Tracker and AIS Counter for this.
+
+Still needs a webserver-upgrade before it can be a control app:
+- E2EEDB: is one, but lacks `instance_admin_sign_in` (portal cannot sign group admins in).
+- VideoToSlides: built without the `two_factor` feature; add it, then owner 2FA and Connect.
+- No instances yet: Vocab Trainer, World of Flags, Connections, Sudoku, Catan
+  (settlers), Rook, MRI Experiment Designer, Rig Trainer, MRI Knowledge Explorer.
+- ZoteroWebDAV: no live container on the EliteDesk; check where it runs.
+
+Template gap: an owner signed in to an instance (the owner seat, `kind: owner`)
+sees no two-factor card and no hint that it lives on the control side (Back to
+Instances, then Account). A one-line note on the seat's Account screen would help.
+
 ### The contract the portal relies on (reference)
 Every project in the catalog must serve these (see `server/remote/remote.go`):
 
