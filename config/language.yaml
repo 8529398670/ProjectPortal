@@ -785,6 +785,19 @@ admin:
   two_factor_badge: "2FA"
   service_badge: "Service"
   reissue_button: "New link"
+  # Duplicate: a new person with the same role, settings and apps.
+  duplicate_button: "Duplicate"
+  duplicate_heading: "Duplicate {name}"
+  duplicate_go: "Duplicate"
+  duplicate_name_label: "Name of the copy"
+  duplicate_help: "The copy gets {name}'s role and settings, and a new, empty account on each app ticked below. Not their password, PIN, two-factor or keys."
+  duplicate_apps_label: "Apps"
+  # One app in the list: its name and the copy's role there.
+  duplicate_app_option: "{app} ({role})"
+  # {list} is each app left out, with why.
+  duplicate_skipped_help: "Not copied: {list}"
+  duplicate_failed: "The copy was made, but not on: {list}"
+  duplicate_done_toast: "{name} was made, with {count} apps."
   # The New link dialog: its heading, and the line under the choices.
   reissue_heading: "New login link for {name}"
   reissue_confirm: "A link {name} could still use stops working."

@@ -565,6 +565,13 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Role: apidoc.Admin,
 		Errors: []int{ 400 , 401 , 403 , 404 },
 	} , handlers.setUserDisabled , handlers.Guard.RequireAdmin )
+	apidoc.Mount( app , "POST" , "/api/admin/users/{user_id}/duplicate" , apidoc.Op{
+		Summary: "Duplicate an account",
+		Description: "Make a new account from an existing one: the same role, expiry, shortcuts and themes, and none of what they sign in with (no password, username, PIN, two-factor or keys). On each app the source is on, the copy gets a new, empty account with the same role there, except the apps in skip_project_ids. Apps the source is kept from, and those that refuse or do not answer, are reported per app and do not stop the rest. Only the owner makes a copy of an instance admin one; anyone else's copy is an admin. The owner and service accounts cannot be duplicated (409), and only the owner duplicates an admin (403). dry_run answers what would happen. Answers the copy's first login link.",
+		Tag: "Admin",
+		Role: apidoc.Admin,
+		Errors: []int{ 400 , 401 , 403 , 404 , 409 },
+	} , handlers.duplicateUser , handlers.Guard.RequireAdmin )
 	apidoc.Mount( app , "POST" , "/api/admin/users/{user_id}/expiry" , apidoc.Op{
 		Summary: "Set when an account expires",
 		Description: "expires_at is when the account stops working (RFC 3339), or null for never. Once it passes the account counts as disabled: sign-in, its sessions and its keys stop, and housekeeping disables it and revokes its access. A later expiry does not re-enable an account housekeeping already disabled. It must be in the future. The owner's account never expires, nobody sets their own, and only the owner sets an admin's.",
@@ -1558,6 +1565,12 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 		Description: "The accounts in a are not the person of those in b: that match is never suggested again.",
 		AdminOnly: true,
 	} , nil ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/users/{user_id}/duplicate" , handlers.duplicateUser , mcp.Tool{
+		Name: "admin_duplicate_user",
+		Title: "Duplicate an account (admin)",
+		Description: "Make a new account from an existing one: the same role, expiry, shortcuts and themes, and none of what they sign in with (no password, username, PIN, two-factor or keys). On each app the source is on, the copy gets a new, empty account with the same role there, except the apps in skip_project_ids. Apps the source is kept from, and those that refuse or do not answer, are reported per app and do not stop the rest. Only the owner makes a copy of an instance admin one; anyone else's copy is an admin. The owner and service accounts cannot be duplicated (409), and only the owner duplicates an admin (403). dry_run answers what would happen. Answers the copy's first login link. Answers login_url for the new account (empty on a dry run): hand it to the person it is for.",
+		AdminOnly: true,
+	} , withLoginLinkURL ) )
 	server.Register( mcp.ForRoute( "POST /api/admin/people/{person_id}" , handlers.editPerson , mcp.Tool{
 		Name: "admin_edit_person",
 		Title: "Rename a person (admin)",

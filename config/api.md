@@ -1358,6 +1358,7 @@ Off by default. When on, the key may ask POST /api/account/login-link for a link
 | POST | [`/api/admin/users/{user_id}/cancel-login-link`](#post-apiadminusersuser_idcancel-login-link) | Stop an account's login link working | browser session or API key, admins |
 | POST | [`/api/admin/users/{user_id}/delete`](#post-apiadminusersuser_iddelete) | Delete an account | browser session or API key, admins |
 | POST | [`/api/admin/users/{user_id}/disabled`](#post-apiadminusersuser_iddisabled) | Disable or enable a user | browser session or API key, admins |
+| POST | [`/api/admin/users/{user_id}/duplicate`](#post-apiadminusersuser_idduplicate) | Duplicate an account | browser session or API key, admins |
 | POST | [`/api/admin/users/{user_id}/expiry`](#post-apiadminusersuser_idexpiry) | Set when an account expires | browser session or API key, admins |
 | POST | [`/api/admin/users/{user_id}/reissue-login`](#post-apiadminusersuser_idreissue-login) | A new login link for an account | browser session or API key, admins |
 | POST | [`/api/admin/users/{user_id}/rename`](#post-apiadminusersuser_idrename) | Rename someone | browser session or API key, admins |
@@ -1578,6 +1579,39 @@ Switch an account off (disabled: true) or back on (false). Disabling signs it ou
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `ok` | boolean | yes |  |  |
+
+### POST /api/admin/users/{user_id}/duplicate
+
+Duplicate an account
+
+Make a new account from an existing one: the same role, expiry, shortcuts and themes, and none of what they sign in with (no password, username, PIN, two-factor or keys). On each app the source is on, the copy gets a new, empty account with the same role there, except the apps in skip_project_ids. Apps the source is kept from, and those that refuse or do not answer, are reported per app and do not stop the rest. Only the owner makes a copy of an instance admin one; anyone else's copy is an admin. The owner and service accounts cannot be duplicated (409), and only the owner duplicates an admin (403). dry_run answers what would happen. Answers the copy's first login link.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`admin_duplicate_user`](mcp.md#admin_duplicate_user) |
+| Errors | 400, 401, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `user_id` | path | integer | yes | at least 1 | The account's id, from GET /api/admin/users (admin_list_users over MCP). |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `display_name` | string | no | at most 80 characters | The copy's name. Left out: the source's name followed by (copy). |
+| `dry_run` | boolean | no |  | Answer what would happen, and change nothing. |
+| `expires_in_minutes` | integer or null | no | 0 to 525600 | 0 never expires. Default auth.login_token_ttl_seconds for a link that works once, auth.multi_use_login_token_ttl_seconds otherwise. |
+| `max_uses` | integer or null | no | 0 to 1000 | Sign-ins the link allows: 1-1000, or 0 for unlimited. Default 1. |
+| `skip_project_ids` | array of integer | no |  | Apps the source is on that the copy should not get an account on. Left out: every one. |
+
+**Reply 200**: Success
+
+[`DuplicatedUser`](#duplicateduser).
 
 ### POST /api/admin/users/{user_id}/expiry
 
@@ -5564,6 +5598,32 @@ The shapes the routes above refer to by name.
 | `key_status` | string | yes |  | ok, invalid, not_control or missing. |
 | `name` | string | yes |  |  |
 | `version` | string | yes |  |  |
+
+### DuplicatedApp
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `name` | string | yes |  |  |
+| `note` | string | yes |  | Why it was skipped or failed, or what differs from the source. Empty otherwise. |
+| `project_id` | integer | yes |  |  |
+| `role` | string | yes |  | The copy's role there. |
+| `status` | string | yes | one of `added`, `will_add`, `skipped`, `failed` | added: made; will_add: a dry run would make it; skipped: not made, see note; failed: the app refused or did not answer, see note. |
+
+### DuplicatedUser
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `account_expires_at` | string (date-time) or null | yes |  | When the copy stops working, the source's expiry; null for never. |
+| `apps` | array of [`DuplicatedApp`](#duplicatedapp) | yes |  | Each app the source is on, by name. |
+| `display_name` | string | yes |  |  |
+| `dry_run` | boolean | yes |  |  |
+| `expires_at` | string (date-time) or null | yes |  | null when it never expires. |
+| `expires_in_seconds` | integer | yes |  | 0 when it never expires. |
+| `login_path` | string | yes |  | Path of the login link. A credential: treat it like a password. |
+| `max_uses` | integer | yes |  | 0 when unlimited. |
+| `role` | string | yes |  |  |
+| `unlimited` | boolean | yes |  |  |
+| `user_id` | integer | yes |  | The copy's id, 0 on a dry run. |
 
 ### Error
 

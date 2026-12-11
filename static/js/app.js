@@ -478,6 +478,14 @@ const App = {
         } },
       } );
 
+      // A new person from this one: not the owner or a service account,
+      // and on the same ladder as a new link.
+      const duplicateButton = !mayLink || user.kind === "service" ? null : Dom.el( "button" , {
+        class: "btn btn-sm btn-outline-secondary",
+        text: I18n.get( "admin.duplicate_button" ),
+        on: { click: () => App.onDuplicateUser( user ) },
+      } );
+
       // A link they could still use: stop it without making another.
       const cancelLinkButton = !user.login_link || !mayLink ? null : Dom.el( "button" , {
         class: "btn btn-sm btn-outline-danger",
@@ -678,6 +686,7 @@ const App = {
           Dom.rowActions( user.display_name , [
             appsButton,
             reissueButton,
+            duplicateButton,
             cancelLinkButton,
             sessionsButton,
             passwordButton,
@@ -690,6 +699,51 @@ const App = {
         ] } ),
       ] } ) );
     } );
+  },
+
+  // Duplicate asks the server what it would do first (a dry run), so the
+  // dialog lists the apps the copy can get and why any others are left out.
+  async onDuplicateUser( user ) {
+    let plan;
+    try {
+      plan = await Api.duplicateUser( user.id , { dry_run: true } );
+    } catch ( error ) {
+      this.showError( error.message );
+      return;
+    }
+    const roleLabel = ( role ) => I18n.get( "admin.role_" + role ) || role;
+    const offered = plan.apps.filter( ( app ) => app.status === "will_add" );
+    const skipped = plan.apps.filter( ( app ) => app.status !== "will_add" );
+    const listed = ( apps ) => apps.map( ( app ) => app.name + ( app.note ? " (" + app.note + ")" : "" ) ).join( "; " );
+    const fields = [ { name: "display_name" , label: I18n.get( "admin.duplicate_name_label" ) , value: plan.display_name ,
+      required: true , maxLength: 80 , help: I18n.get( "admin.duplicate_help" ).replace( "{name}" , () => user.display_name ) } ];
+    if ( offered.length ) {
+      fields.push( { name: "apps" , type: "checks" , label: I18n.get( "admin.duplicate_apps_label" ) ,
+        value: offered.map( ( app ) => app.project_id ) ,
+        options: offered.map( ( app ) => ( { value: app.project_id ,
+          label: I18n.get( "admin.duplicate_app_option" ).replace( "{app}" , () => app.name ).replace( "{role}" , () => roleLabel( app.role ) ) } ) ) ,
+        help: skipped.length ? I18n.get( "admin.duplicate_skipped_help" ).replace( "{list}" , () => listed( skipped ) ) : "" } );
+    }
+    const made = await Dom.form( {
+      title: I18n.get( "admin.duplicate_heading" ).replace( "{name}" , () => user.display_name ),
+      submit: I18n.get( "admin.duplicate_go" ),
+      fields: fields,
+      save: ( values ) => {
+        const chosen = values.apps || [];
+        const skip = offered.map( ( app ) => app.project_id ).filter( ( id ) => !chosen.includes( id ) );
+        return Api.duplicateUser( user.id , { display_name: values.display_name , skip_project_ids: skip } );
+      },
+    } );
+    if ( made === null ) return;
+    this.showLoginLink( made , made.display_name );
+    await this.refreshUsers();
+    const failed = made.apps.filter( ( app ) => app.status === "failed" );
+    if ( failed.length ) {
+      this.showError( I18n.get( "admin.duplicate_failed" ).replace( "{list}" , () => listed( failed ) ) );
+      return;
+    }
+    const added = made.apps.filter( ( app ) => app.status === "added" ).length;
+    Dom.toast( I18n.get( "admin.duplicate_done_toast" ).replace( "{name}" , () => made.display_name ).replace( "{count}" , () => String( added ) ) , "ok" );
   },
 
   async onProjectAccountsOff( user ) {

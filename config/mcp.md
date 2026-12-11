@@ -28,6 +28,7 @@ Every tool POST /mcp offers. Written by scripts/api_docs.sh from the registered 
 | [`admin_delete_user`](#admin_delete_user) | [`POST /api/admin/users/{user_id}/delete`](api.md#post-apiadminusersuser_iddelete) | admin keys | Delete an account (admin) |
 | [`admin_delete_user_bulk`](#admin_delete_user_bulk) | [`POST /api/bulk/admin/users/delete`](api.md#post-apibulkadminusersdelete) | admin keys | Delete an account, for many at once (admin) |
 | [`admin_dismiss_people`](#admin_dismiss_people) | [`POST /api/admin/people/dismiss`](api.md#post-apiadminpeopledismiss) | admin keys | Dismiss a suggested match (admin) |
+| [`admin_duplicate_user`](#admin_duplicate_user) | [`POST /api/admin/users/{user_id}/duplicate`](api.md#post-apiadminusersuser_idduplicate) | admin keys | Duplicate an account (admin) |
 | [`admin_edit_person`](#admin_edit_person) | [`POST /api/admin/people/{person_id}`](api.md#post-apiadminpeopleperson_id) | admin keys | Rename a person (admin) |
 | [`admin_get_theme_defaults`](#admin_get_theme_defaults) | [`GET /api/admin/theme-defaults`](api.md#get-apiadmintheme-defaults) | admin keys | Default themes (admin) |
 | [`admin_grant_project`](#admin_grant_project) | [`POST /api/admin/projects/{project_id}/grant/{user_id}`](api.md#post-apiadminprojectsproject_idgrantuser_id) | admin keys | Put someone on a project (admin) |
@@ -394,6 +395,27 @@ The accounts in a are not the person of those in b: that match is never suggeste
 | `b` | array of object | yes |  |  |
 | `b[].project_id` | integer | yes | at least 0 | The project, or 0 for this portal. |
 | `b[].remote_user_id` | integer | yes | at least 1 | The account's id there. |
+
+## admin_duplicate_user
+
+Make a new account from an existing one: the same role, expiry, shortcuts and themes, and none of what they sign in with (no password, username, PIN, two-factor or keys). On each app the source is on, the copy gets a new, empty account with the same role there, except the apps in skip_project_ids. Apps the source is kept from, and those that refuse or do not answer, are reported per app and do not stop the rest. Only the owner makes a copy of an instance admin one; anyone else's copy is an admin. The owner and service accounts cannot be duplicated (409), and only the owner duplicates an admin (403). dry_run answers what would happen. Answers the copy's first login link. Answers login_url for the new account (empty on a dry run): hand it to the person it is for.
+
+|  |  |
+|---|---|
+| Route | [`POST /api/admin/users/{user_id}/duplicate`](api.md#post-apiadminusersuser_idduplicate) |
+| Read only | no |
+| Destructive | no |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `display_name` | string | no | at most 80 characters | The copy's name. Left out: the source's name followed by (copy). |
+| `dry_run` | boolean | no |  | Answer what would happen, and change nothing. |
+| `expires_in_minutes` | integer or null | no | 0 to 525600 | 0 never expires. Default auth.login_token_ttl_seconds for a link that works once, auth.multi_use_login_token_ttl_seconds otherwise. |
+| `max_uses` | integer or null | no | 0 to 1000 | Sign-ins the link allows: 1-1000, or 0 for unlimited. Default 1. |
+| `skip_project_ids` | array of integer | no |  | Apps the source is on that the copy should not get an account on. Left out: every one. |
+| `user_id` | integer | yes | at least 1 | The account's id, from GET /api/admin/users (admin_list_users over MCP). |
 
 ## admin_edit_person
 
