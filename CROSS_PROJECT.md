@@ -16,21 +16,41 @@ Newest entries go at the top of each section.
 ### 2026-12-11, status: owner 2FA and control apps
 
 Owner two-factor is on (control side) and the portal holds a working control key
-for: AIS Counter, Backroad Route Finder, E2EEDB, GetSetServer, Image Upload
-Server, Media Tracker, PDF Tools, PRMA, Photo Editor, QR Code Organizer,
-TodoBoard, WSWO History. `auth.two_factor` was switched on in the live config of
-QR Code Organizer, Media Tracker and AIS Counter for this.
+for 18 apps: AIS Counter, Backroad Route Finder, Catan, Connections, E2EEDB,
+GetSetServer, Image Upload Server, Media Tracker, PDF Tools, PRMA, Photo Editor,
+QR Code Organizer, Sudoku, TodoBoard, Vocab Trainer, VideoToSlides, World of
+Flags, WSWO History. `auth.two_factor` was switched on in the live config of QR
+Code Organizer, Media Tracker and AIS Counter for this.
 
-Still needs a webserver-upgrade before it can be a control app:
-- E2EEDB: is one, but lacks `instance_admin_sign_in` (portal cannot sign group admins in).
-- VideoToSlides: built without the `two_factor` feature; add it, then owner 2FA and Connect.
-- No instances yet: Vocab Trainer, World of Flags, Connections, Sudoku, Catan
-  (settlers), Rook, MRI Experiment Designer, Rig Trainer, MRI Knowledge Explorer.
+Done on 2026-12-11:
+- Sudoku, Connections, Catan, Vocab Trainer and World of Flags took the
+  `instances` upgrade (with agent-keys, key-mint-button and brand). Each live
+  data dir was backed up (`manage backup` plus `data.before-instances-<UTC>`
+  beside it on the EliteDesk), the move was rehearsed on a copy, and the live
+  move ran on first start into instance "Default".
+- `two_factor` added to VideoToSlides and Vocab Trainer (`add-feature`). Vocab's
+  2FA UI is fitted to its own multi-page frontend; its control session reaches
+  `/account.html` through an Instances / Account tab bar.
+- Owner-seat note: the seat's Account screen now says its two-factor lives on
+  the owner's own account (Back to Instances, then Account). In both templates
+  and every app with two_factor. GetSetServer has it uncommitted, held back with
+  unrelated work in progress (`kv_url`).
+- webserver-upgrade `apply` now refuses while a script in `static/js/` calls a
+  `Dom.` helper the staged `dom.js` lacks (TodoBoard's Dom.onPress / Dom.swap
+  errors: the required `instances` step brought scripts needing helpers from
+  upgrades it had left out).
+
+Open:
+- E2EEDB: leaves `instance_admin_sign_in` off on purpose (reissue-login stays
+  session-only, `server/routes/account.go`). The portal note about it is expected.
+- Rig Trainer, MRI Experiment Designer, MRI Knowledge Explorer: instances
+  upgrade in progress.
+- Rook: drifted too far from the template for an upgrade (deleted core files,
+  old two-part sign-in, superadmin model). To be rebuilt on the current
+  template, moving to the owner / instance_admin / admin ladder.
 - ZoteroWebDAV: no live container on the EliteDesk; check where it runs.
-
-Template gap: an owner signed in to an instance (the owner seat, `kind: owner`)
-sees no two-factor card and no hint that it lives on the control side (Back to
-Instances, then Account). A one-line note on the seat's Account screen would help.
+- Template: `owner_instances_test.go` uses `fmt` without importing it when
+  `two_factor` is pruned (seen in Vocab Trainer).
 
 ### The contract the portal relies on (reference)
 Every project in the catalog must serve these (see `server/remote/remote.go`):
