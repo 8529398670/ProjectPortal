@@ -54,6 +54,7 @@ nav:
   # The owner's control session: every instance.
   owner_heading: "Owner"
   instances: "Instances"
+  control_apps: "Control apps"
 
 # Short confirmations shown as a toast at the bottom of the screen.
 ui:
@@ -1365,7 +1366,7 @@ people:
   memberships_one: "1 app account is now theirs to open."
   memberships_count: "{count} app accounts are now theirs to open."
 
-# Groups and control apps on the owner's Instances screen (groups.js,
+# Groups on the owner's Instances screen, control apps on their own (groups.js,
 # portal contract v4).
 groups:
   heading: "Groups"

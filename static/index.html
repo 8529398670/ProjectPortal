@@ -95,6 +95,7 @@
           <div class="sidebar-group" hidden>
             <h3 class="sidebar-heading" data-i18n="nav.owner_heading"></h3>
             <a class="nav-link" href="/owner/instances" data-nav="instances"><i class="bi bi-building" aria-hidden="true"></i><span data-i18n="nav.instances"></span></a>
+            <a class="nav-link" href="/owner/control-apps" data-nav="control-apps"><i class="bi bi-plug" aria-hidden="true"></i><span data-i18n="nav.control_apps"></span></a>
           </div>
           <!-- The owner, inside an instance: the way back to Instances (js/instances.js). -->
           <button type="button" id="back-to-control" class="btn btn-outline-secondary btn-sm mt-3" hidden>
@@ -1583,7 +1584,7 @@
           <h2 class="view-title" data-i18n="instances.heading"></h2>
           <p class="view-description" data-i18n="instances.description"></p>
 
-          <!-- Groups and control apps (portal contract v4); see groups.js. -->
+          <!-- Groups (portal contract v4); see groups.js. Control apps have their own screen. -->
           <section class="card">
             <div class="card-body">
               <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
@@ -1600,28 +1601,6 @@
                 <ul id="group-made-apps" class="small mb-0 ps-3"></ul>
               </div>
               <div id="groups-list" class="vstack gap-2"></div>
-            </div>
-          </section>
-
-          <section class="card">
-            <div class="card-body">
-              <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                <h3 class="card-title mb-0 me-auto" data-i18n="control_apps.heading"></h3>
-                <button type="button" id="add-control-app-button" class="btn btn-outline-primary btn-sm" data-i18n="control_apps.add_button"></button>
-              </div>
-              <p class="small text-body-secondary" data-i18n="control_apps.description"></p>
-              <div class="table-responsive">
-                <table id="control-apps-table" class="table table-hover align-middle mb-0" data-empty="control_apps.empty">
-                  <thead>
-                    <tr>
-                      <th scope="col" data-i18n="control_apps.table_app"></th>
-                      <th scope="col" data-i18n="control_apps.table_status"></th>
-                      <th scope="col" data-i18n="control_apps.table_actions"></th>
-                    </tr>
-                  </thead>
-                  <tbody></tbody>
-                </table>
-              </div>
             </div>
           </section>
 
@@ -1679,6 +1658,32 @@
               <p data-i18n="instances.legacy_text"></p>
               <p id="legacy-used" class="text-body-secondary"></p>
               <button type="button" id="legacy-end-button" class="btn btn-outline-danger" data-i18n="instances.legacy_end_button"></button>
+            </div>
+          </section>
+        </section>
+
+        <!-- Control apps, owner's control session only (portal contract v4); see groups.js. -->
+        <section class="view view-wide" data-view="control-apps" data-path="/owner/control-apps" id="control-apps-panel" hidden>
+          <h2 class="view-title" data-i18n="control_apps.heading"></h2>
+          <p class="view-description" data-i18n="control_apps.description"></p>
+          <section class="card">
+            <div class="card-body">
+              <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <span class="me-auto"></span>
+                <button type="button" id="add-control-app-button" class="btn btn-outline-primary btn-sm" data-i18n="control_apps.add_button"></button>
+              </div>
+              <div class="table-responsive">
+                <table id="control-apps-table" class="table table-hover align-middle mb-0" data-empty="control_apps.empty">
+                  <thead>
+                    <tr>
+                      <th scope="col" data-i18n="control_apps.table_app"></th>
+                      <th scope="col" data-i18n="control_apps.table_status"></th>
+                      <th scope="col" data-i18n="control_apps.table_actions"></th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
             </div>
           </section>
         </section>

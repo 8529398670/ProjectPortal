@@ -1,6 +1,7 @@
-// Groups and control apps, on the owner's Instances screen (portal contract
-// v4). Instances.init calls Groups.init only for the owner's control
-// session; the server answers anyone else with a 404.
+// Groups, on the owner's Instances screen, and the Control apps screen
+// (portal contract v4).
+// Instances.init calls Groups.init only for the owner's control session; the
+// server answers anyone else with a 404.
 //
 // A control app is an app the portal holds a control key for: it lists and
 // makes the app's instances, nothing else. A group is a portal instance plus
@@ -11,11 +12,13 @@ const Groups = {
   groups: [],
 
   init() {
+    Dom.show( Dom.get( "control-apps-panel" ) , true );
     Dom.onPress( Dom.get( "add-control-app-button" ) , () => this.onAddApp() );
     Dom.onPress( Dom.get( "create-group-button" ) , () => this.onCreate() );
     Dom.get( "group-made-copy" ).addEventListener( "click" , () => Dom.copy( Dom.get( "group-made-link" ) ) );
     window.addEventListener( "nav" , () => {
-      if ( Nav.current() === "instances" ) this.refresh();
+      const screen = Nav.current();
+      if ( screen === "instances" || screen === "control-apps" ) this.refresh();
     } );
     this.refresh();
   },
