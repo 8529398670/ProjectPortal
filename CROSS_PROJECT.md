@@ -128,7 +128,7 @@ not yet rolled out to any app, which is a `webserver-upgrade` run per app):
 - The two routes from the "moving an app instance between groups" entry
   below are in too.
 
-**Done on the portal side (not yet deployed):**
+**Done on the portal side (deployed; live groups Main, Family and School since 2026-12-10):**
 - **Took `instances`** (go-webserver 9b49a22 → cf6336d). The portal's jobs run
   per group. The join locks and the icon cache are keyed by group.
 - **`server/remote` reads v4.** It reads `scope` and `instance` from

@@ -5,7 +5,10 @@ groups such as Family, without losing any app data and without changing any
 app. Both moves are portal-only: each app instance stays where it is, with its
 accounts and data. Only which group's catalog points at it changes.
 
-Status: built (steps 1-7), not yet deployed or tried on live data (step 8).
+Status: built and live. Deployed by autodeploy (move routes since commit 33,
+now 45). Run on live data on 2026-12-10: Main -> Family (4 apps, 4 people) and
+Main -> School (2 apps, 1 person), all answered 200. The step 8 rehearsal on a
+restored copy was not done.
 One change from the plan below: a person move parks their memberships on
 apps that stay behind, the same way an app move parks those of people who
 stay, so moving people and apps in either order ends the same way.
