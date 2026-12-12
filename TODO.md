@@ -21,6 +21,9 @@ EliteDesk runs each app's latest commit.
 - User-data copy (skills #77): in every managed app plus Rook and
   VocabTrainer, with each app's own records registered.
 - ProjectPortal is on skills #80 (`6b19596`), committed as 46.
+- Rook: rebuilt on the current template (Rook commit 79, 2026-12-11), on
+  contract v4 and moved onto instances (Default and School), then given
+  skills #80 (`view-link-options`) as commit 83 on 2026-12-12.
 - Skills #80 (`view-link-options`) taken, pushed and deployed on 2026-12-12 in
   every other managed app: TodoBoard, E2EEDB, GetSetServer, ImageUploadServer,
   QRCodeOrganizer, ZoteroWebDAV, AIPhotoEdit, BackroadRouteFinder,
@@ -44,5 +47,3 @@ EliteDesk runs each app's latest commit.
 - [ ] **ZoteroWebDAV**: no live container on the EliteDesk, and its address
   (zotero-371c0a361.34353.org) no longer resolves, so the portal shows it
   down in Main. Find where it runs, or take it out of the catalog.
-- [ ] **Rook**: to be rebuilt on the current template (see `CROSS_PROJECT.md`),
-  then moved onto instances when you say go.

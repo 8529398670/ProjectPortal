@@ -59,9 +59,8 @@ Open:
   session-only, `server/routes/account.go`). The portal note about it is expected.
 - MRI Experiment Designer: on instances (live move done 2026-12-11); owner 2FA
   and Connect still to do. Rig Trainer and MRI Knowledge Explorer are connected.
-- Rook: drifted too far from the template for an upgrade (deleted core files,
-  old two-part sign-in, superadmin model). To be rebuilt on the current
-  template, moving to the owner / instance_admin / admin ladder.
+- Rook: rebuilt on the current template on 2026-12-11 (Rook commit 79), on
+  contract v4 with instances (Default and School); on skills #80 since commit 83.
 - ZoteroWebDAV: no live container on the EliteDesk; check where it runs.
 - Template: `owner_instances_test.go` uses `fmt` without importing it when
   `two_factor` is pruned (seen in Vocab Trainer).
