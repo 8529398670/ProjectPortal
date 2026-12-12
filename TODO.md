@@ -1,56 +1,44 @@
-# TODO: portal contract v2 upgrades still not done
+# TODO: app upgrades for the portal
 
-Apps on 7291HPEliteDesk that do not yet speak portal contract v2 (see
-`CROSS_PROJECT.md`, "Portal contract v2"). Each is upgraded with the
-`webserver-upgrade` skill, one app at a time. Nothing is committed by the
-skill: review, back up the app's database, then run `gitPushUpdate.sh`.
+Checked 2026-12-12 against each app's git state, `webserver-upgrade status`,
+and the commits autodeploy runs on 7291HPEliteDesk.
 
-## Upgraded but not yet committed or deployed (as of 2026-11-22)
+## Done (checked 2026-12-12)
 
-- [ ] **MRIExperimentalDesignPlanner** (`~/WORKSPACE/PROJECTS/fMRI/MRIExperimentalDesignPlanner`):
-  check the Appearance screen (OSU, WSU) in a browser, back up the database, commit.
-- [ ] **AIS Counter** (on 7291-M1, `~/PROJECTS/AIS_Counter`): back up the database,
-  commit and push from the M1; the EliteDesk deploys from GitHub.
-- [ ] **TodoBoard** (`~/WORKSPACE/PROJECTS/TodoBoard`): check it in a browser
-  (admin row menu, invite links, a viewer account, themes), back up the database, commit.
+Everything from the 2026-11-22 to 11-28 lists is committed and deployed. The
+EliteDesk runs each app's latest commit.
 
-## `admin-sessions` upgraded, not yet committed or deployed (2026-11-22)
+- Contract v2: MRIExperimentalDesignPlanner, AIS Counter, TodoBoard. All
+  managed apps are now on contract v4.
+- `admin-sessions`: ZoteroWebDAV, QRCodeOrganizer, MediaTracker,
+  PaperReferenceManagerAddons, TodoBoard, MRIExperimentalDesignPlanner, Rook,
+  ProjectPortal.
+- Invite links: ZoteroWebDAV, PaperReference, PDFTools, Backroad Route Finder
+  (template `invite_links`); Rook and VocabTrainer (adapter over their own
+  join links).
+- VideoToSlides is stamped and managed.
+- QRCodeOrganizer's AI-feature work is committed, and it is managed.
+- User-data copy (skills #77): in every managed app plus Rook and
+  VocabTrainer, with each app's own records registered.
+- ProjectPortal is on skills #80 (`6b19596`), committed as 46.
+- Portal check, 2026-12-12: every app in Main (Check now), Family (21) and
+  School (22) is up with a working key, on contract v4, except ZoteroWebDAV.
 
-Skills `917bdb0 -> 608cadf`. For each one, back up the database, run its
-`gitPushUpdate.sh`, then use Check now in the portal (Capabilities should list
-`admin_sessions`).
+## Open
 
-- [ ] ZoteroWebDAV
-- [ ] QRCodeOrganizer
-- [ ] MediaTracker
-- [ ] PaperReferenceManagerAddons
-- [ ] TodoBoard
-- [ ] MRIExperimentalDesignPlanner
-- [ ] Rook (has a new file, `server/routes/sessions_helpers_test.go`)
-- [ ] ProjectPortal (this repo)
-
-## Not started
-
+- [ ] **Skills #80 (`view-link-options`)** is offered to every other managed
+  app: each is one commit behind. It is an upgrade, so ask per app. Existing
+  view links lose their banner once an app takes it.
 - [ ] **iPB / IOSWebAppPushNotifications** (`~/WORKSPACE/PROJECTS/IOSWebAppPushNotifications`)
-  - Left at contract v1 on purpose. It is 32 skill commits behind (b286bc2 -> ea9f39c).
+  - Still on contract v1, 49 skill commits behind (b286bc2), with 42 upgrades
+    to choose from and 38 conflicts if all are taken.
   - Its API key code exists but is switched off in the live config
     (`auth.api_keys: false`), so the portal cannot reach it with a key.
     Switching it on is a config change you make yourself.
-  - To get key minting, add `api_keys` to `features:` in `.skill-origin.yaml`.
-  - Taking every upgrade means about 75 merge conflicts. Taking only contract v2
-    plus `keys-manage-accounts` also means cutting 30 upgrades out of 53 files by hand.
-  - Decide which before starting.
-- [ ] **VideoToSlides**: unstamped. It needs `baseline`, then your OK on the
-  starting commit and feature list, then `stamp`, then an update.
-- [ ] **QRCodeOrganizer**: `prepare` refuses while its uncommitted AI-feature work
-  (22 files) is in the working tree. Commit that first, then upgrade.
-
-## After deploying
-
-- [ ] Invite links added (2026-11-28, not yet committed or deployed) so Manage
-  project shows "everything": ZoteroWebDAV, PaperReference, PDFTools and Backroad
-  Route Finder took the template's `invite_links` (add-feature); Rook and
-  VocabTrainer had their own join links, so they got a thin
-  `/api/admin/invite-links` adapter over those instead. For each: back up the
-  database, run `gitPushUpdate.sh`, then Check now in the portal.
-- [ ] Check each upgraded app on the portal's Manage project tab.
+  - Decide between taking every upgrade and only what the portal needs
+    before starting.
+- [ ] **ZoteroWebDAV**: no live container on the EliteDesk, and its address
+  (zotero-371c0a361.34353.org) no longer resolves, so the portal shows it
+  down in Main. Find where it runs, or take it out of the catalog.
+- [ ] **Rook**: to be rebuilt on the current template (see `CROSS_PROJECT.md`),
+  then moved onto instances when you say go.
