@@ -21,14 +21,18 @@ EliteDesk runs each app's latest commit.
 - User-data copy (skills #77): in every managed app plus Rook and
   VocabTrainer, with each app's own records registered.
 - ProjectPortal is on skills #80 (`6b19596`), committed as 46.
+- Skills #80 (`view-link-options`) taken, pushed and deployed on 2026-12-12 in
+  every other managed app: TodoBoard, E2EEDB, GetSetServer, ImageUploadServer,
+  QRCodeOrganizer, ZoteroWebDAV, AIPhotoEdit, BackroadRouteFinder,
+  MediaTracker, PDFTools, PaperReferenceManagerAddons, VideoToSlides,
+  WSWO-History, and AIS Counter (from the M1). Existing view links lost their
+  banner.
+- SharePoint Files added to the Main group and to Control apps.
 - Portal check, 2026-12-12: every app in Main (Check now), Family (21) and
   School (22) is up with a working key, on contract v4, except ZoteroWebDAV.
 
 ## Open
 
-- [ ] **Skills #80 (`view-link-options`)** is offered to every other managed
-  app: each is one commit behind. It is an upgrade, so ask per app. Existing
-  view links lose their banner once an app takes it.
 - [ ] **iPB / IOSWebAppPushNotifications** (`~/WORKSPACE/PROJECTS/IOSWebAppPushNotifications`)
   - Still on contract v1, 49 skill commits behind (b286bc2), with 42 upgrades
     to choose from and 38 conflicts if all are taken.
