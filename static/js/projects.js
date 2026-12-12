@@ -14,6 +14,10 @@ const Projects = {
 
   async init( me ) {
     this.me = me;
+    // Through a view link, or for a viewer, the server refuses every write
+    // and every login link (403), so the tiles offer only what reads: Open,
+    // which is a plain link to the project's address, and its board and code.
+    this.readOnly = Boolean( me.viewing ) || me.role === "viewer";
     Dom.typed( Dom.get( "projects-search" ) , () => this.render() );
     Dom.get( "projects-tag" ).addEventListener( "change" , () => this.render() );
     Dom.get( "projects-favorites" ).addEventListener( "change" , () => this.render() );
@@ -157,7 +161,7 @@ const Projects = {
     // The main buttons along the bottom; everything else in one menu above
     // the status light, which a right-click on the tile also opens.
     const actions = project.member ? this.memberActions( project ) : this.joinActions( project );
-    const menu = Dom.rowMenu( project.name , actions.menu );
+    const menu = actions.menu.length ? Dom.rowMenu( project.name , actions.menu ) : null;
     const side = Dom.el( "div" , { class: "project-side" , children: [
       menu,
       this.health( project ),
@@ -167,9 +171,9 @@ const Projects = {
           Dom.el( "div" , { class: "flex-grow-1 min-w-0" , children: body } ),
           side,
         ] } ),
-        Dom.el( "div" , { class: "card-footer bg-transparent d-flex flex-wrap align-items-center gap-1 gap-sm-2" , children: actions.main } ),
-      ] } );
-    this.onRightClick( tile , menu );
+        actions.main.length ? Dom.el( "div" , { class: "card-footer bg-transparent d-flex flex-wrap align-items-center gap-1 gap-sm-2" , children: actions.main } ) : null,
+      ].filter( Boolean ) } );
+    if ( menu ) this.onRightClick( tile , menu );
     return Dom.el( "div" , { class: "col" , children: [ tile ] } );
   },
 
@@ -195,6 +199,7 @@ const Projects = {
   },
 
   joinActions( project ) {
+    if ( this.readOnly ) return { main: [] , menu: this.linkItems( project ) };
     const join = Dom.el( "button" , {
       class: "btn btn-primary btn-sm",
       attrs: { type: "button" },
@@ -230,6 +235,7 @@ const Projects = {
   // links also let Cmd/Ctrl-click and middle-click open it in a background
   // tab, which a page cannot do by itself.
   onFollow( link , project ) {
+    if ( this.readOnly ) return;
     const mark = () => { Api.markProjectOpened( project.id ).then( ( answer ) => this.replace( answer.project ) ).catch( () => {} ); };
     link.addEventListener( "click" , mark );
     link.addEventListener( "auxclick" , ( event ) => { if ( event.button === 1 ) mark(); } );
@@ -242,6 +248,7 @@ const Projects = {
       children: [ Dom.el( "i" , { class: "bi bi-box-arrow-up-right me-1" , attrs: { "aria-hidden": "true" } } ) , Dom.el( "span" , { text: I18n.get( "projects.open_button" ) } ) ],
     } );
     this.onFollow( open , project );
+    if ( this.readOnly ) return { main: [ open ] , menu: this.linkItems( project ) };
     const signIn = Dom.el( "button" , {
       class: "btn btn-outline-primary btn-sm",
       attrs: { type: "button" , title: I18n.get( "projects.sign_in_hint" ) },
