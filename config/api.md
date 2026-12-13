@@ -6091,6 +6091,8 @@ The shapes the routes above refer to by name.
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `accounts` | array of [`DirectoryAccount`](#directoryaccount) | yes |  | The app's accounts as the instance's last people-sync saw them. |
+| `color` | string | no |  | The app's color, as #rrggbb. |
+| `icon` | string | no |  | The Bootstrap icon name an admin chose for the app. |
 | `key_status` | string | yes |  | The portal's key for the app in this instance: ok, or invalid, not_admin or missing: why the instance cannot read the app. |
 | `project_id` | integer | yes |  |  |
 | `project_name` | string | yes |  |  |

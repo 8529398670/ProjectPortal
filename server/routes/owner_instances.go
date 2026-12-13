@@ -346,6 +346,8 @@ func ( directoryAccount ) APIName() ( name string ) { name = "DirectoryAccount";
 type directoryApp struct {
 	ProjectID   uint64             `json:"project_id"`
 	ProjectName string             `json:"project_name"`
+	Icon        string             `json:"icon,omitempty" jsonschema_description:"The Bootstrap icon name an admin chose for the app."`
+	Color       string             `json:"color,omitempty" jsonschema_description:"The app's color, as #rrggbb."`
 	KeyStatus   string             `json:"key_status" jsonschema_description:"The portal's key for the app in this instance: ok, or invalid, not_admin or missing: why the instance cannot read the app."`
 	Accounts    []directoryAccount `json:"accounts" jsonschema_description:"The app's accounts as the instance's last people-sync saw them."`
 }
@@ -393,7 +395,7 @@ func ( handlers *Handlers ) instanceDirectory( c fiber.Ctx , in *instancePath ) 
 		}
 	}
 	for _ , project := range projects {
-		app := directoryApp{ ProjectID: project.ID , ProjectName: project.Name , KeyStatus: project.KeyStatus , Accounts: []directoryAccount{} }
+		app := directoryApp{ ProjectID: project.ID , ProjectName: project.Name , Icon: project.Icon , Color: project.Color , KeyStatus: project.KeyStatus , Accounts: []directoryAccount{} }
 		accounts := by_project[ project.ID ]
 		sort.Slice( accounts , func( a int , b int ) bool { return accounts[ a ].RemoteUserID < accounts[ b ].RemoteUserID } )
 		for _ , account := range accounts {

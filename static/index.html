@@ -95,6 +95,7 @@
           <div class="sidebar-group" hidden>
             <h3 class="sidebar-heading" data-i18n="nav.owner_heading"></h3>
             <a class="nav-link" href="/owner/instances" data-nav="instances"><i class="bi bi-building" aria-hidden="true"></i><span data-i18n="nav.instances"></span></a>
+            <a class="nav-link" href="/owner/directory" data-nav="directory"><i class="bi bi-person-lines-fill" aria-hidden="true"></i><span data-i18n="nav.directory"></span></a>
             <a class="nav-link" href="/owner/control-apps" data-nav="control-apps"><i class="bi bi-plug" aria-hidden="true"></i><span data-i18n="nav.control_apps"></span></a>
           </div>
           <!-- The owner, inside an instance: the way back to Instances (js/instances.js). -->
@@ -1703,32 +1704,6 @@
             </div>
           </section>
 
-          <!-- One instance's users and app accounts; see instances.js. -->
-          <section id="instance-directory" class="card" hidden>
-            <div class="card-body">
-              <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                <h3 id="instance-directory-heading" class="card-title mb-0 me-auto" tabindex="-1"></h3>
-                <button type="button" id="instance-directory-close" class="btn-close" data-i18n-attr="aria-label:nav.close"></button>
-              </div>
-              <p id="instance-directory-synced" class="small text-body-secondary"></p>
-              <h4 class="h6 mt-3" data-i18n="instances.directory_users_heading"></h4>
-              <div class="table-responsive">
-                <table id="instance-directory-users" class="table table-sm align-middle mb-0">
-                  <thead>
-                    <tr>
-                      <th scope="col" data-i18n="instances.directory_name"></th>
-                      <th scope="col" data-i18n="instances.directory_role"></th>
-                      <th scope="col" data-i18n="instances.directory_status"></th>
-                      <th scope="col" data-i18n="instances.directory_created"></th>
-                    </tr>
-                  </thead>
-                  <tbody></tbody>
-                </table>
-              </div>
-              <div id="instance-directory-apps" class="vstack gap-3 mt-4"></div>
-            </div>
-          </section>
-
           <section id="legacy-box" class="card" hidden>
             <div class="card-body">
               <h3 class="card-title" data-i18n="instances.legacy_heading"></h3>
@@ -1737,6 +1712,49 @@
               <button type="button" id="legacy-end-button" class="btn btn-outline-danger" data-i18n="instances.legacy_end_button"></button>
             </div>
           </section>
+        </section>
+
+        <!-- Who is in each instance, owner's control session only; see directory.js. -->
+        <section class="view view-full" data-view="directory" data-path="/owner/directory" id="directory-panel" hidden>
+          <h2 class="view-title" data-i18n="directory.heading"></h2>
+          <p class="view-description" data-i18n="directory.description"></p>
+
+          <section class="card mb-3 directory-toolbar">
+            <div class="card-body">
+              <div id="directory-instances" class="directory-instances" role="tablist" data-i18n-attr="aria-label:directory.instances_label"></div>
+              <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
+                <div class="directory-search flex-grow-1" role="search">
+                  <i class="bi bi-search" aria-hidden="true"></i>
+                  <label for="directory-search" class="visually-hidden" data-i18n="directory.search_label"></label>
+                  <input id="directory-search" class="form-control" type="search" autocomplete="off" data-i18n-attr="placeholder:directory.search_label" />
+                </div>
+                <div class="form-check form-switch mb-0">
+                  <input class="form-check-input" type="checkbox" role="switch" id="directory-show-off" />
+                  <label class="form-check-label" for="directory-show-off" data-i18n="directory.show_off"></label>
+                </div>
+              </div>
+              <p id="directory-synced" class="small text-body-secondary mb-0 mt-3"></p>
+            </div>
+          </section>
+
+          <div id="directory-stats" class="directory-stats mb-3"></div>
+
+          <div id="directory-body" class="directory-layout">
+            <section class="card directory-portal">
+              <div class="card-body">
+                <div class="directory-card-head">
+                  <span class="directory-app-icon directory-portal-icon"><i class="bi bi-door-open" aria-hidden="true"></i></span>
+                  <div class="min-w-0">
+                    <h3 class="h6 mb-0" data-i18n="directory.portal_heading"></h3>
+                    <div id="directory-portal-count" class="small text-body-secondary"></div>
+                  </div>
+                </div>
+                <ul id="directory-portal-list" class="directory-list"></ul>
+              </div>
+            </section>
+            <div id="directory-apps" class="directory-apps"></div>
+          </div>
+          <p id="directory-empty" class="text-body-secondary" hidden></p>
         </section>
 
         <!-- Control apps, owner's control session only (portal contract v4); see groups.js. -->
@@ -1938,6 +1956,7 @@
   <script src="/js/theme_share.js"></script>
   <script src="/js/instances.js"></script>
   <script src="/js/groups.js"></script>
+  <script src="/js/directory.js"></script>
   <script src="/js/fresh.js"></script>
   <script src="/js/changes.js"></script>
   <script src="/js/live.js"></script>

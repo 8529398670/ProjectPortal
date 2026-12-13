@@ -61,6 +61,7 @@ nav:
   owner_heading: "Owner"
   instances: "Instances"
   control_apps: "Control apps"
+  directory: "Directory"
 
 # Short confirmations shown as a toast at the bottom of the screen.
 ui:
@@ -1286,36 +1287,47 @@ instances:
   archive_confirm: "Archive {name}? Everyone in it is signed out and no link or key works. You can bring it back until it is deleted for good."
   restore_button: "Bring back"
   users_button: "Users"
-  # {name} is the instance's name.
-  directory_heading: "Who is in {name}"
-  directory_users_heading: "Portal accounts"
-  directory_name: "Name"
-  directory_role: "Role"
-  directory_status: "Status"
-  directory_created: "Created"
-  directory_person: "Person"
-  directory_users_empty: "No accounts yet."
-  directory_apps_empty: "No apps in this instance's catalog."
-  directory_app_empty: "No accounts seen yet."
-  # {when} is how long ago.
-  directory_synced: "App accounts as last refreshed {when}. They refresh every hour; Refresh now on the instance's People screen fetches them at once."
-  directory_never_synced: "App accounts have not been fetched yet. They refresh every hour, or open the instance and use Refresh now on its People screen."
-  directory_key_problem: "Can't read this app"
-  directory_active: "Active"
-  directory_disabled: "Off"
-  directory_expired: "Expired"
-  directory_service: "Service"
-  directory_owner: "Owner"
-  role_instance_admin: "Instance admin"
-  role_admin: "Admin"
-  role_user: "User"
-  role_viewer: "Viewer"
   legacy_heading: "Links from before instances"
   legacy_text: "Login links, API keys and browsers from before instances still work, in the instance they were moved into. Turn them off once nobody uses them."
   legacy_used: "{count} of them used in the last 30 days."
   legacy_used_none: "None of them used in the last 30 days."
   legacy_end_button: "Turn them off"
   legacy_end_confirm: "Turn off every link, key and sign-in from before instances? Anyone still using one will need a new one."
+
+# The Directory screen (owner only; static/js/directory.js): who is in each
+# instance, and their accounts in each app.
+directory:
+  heading: "Directory"
+  description: "Everyone in an instance: its own accounts, and their accounts in each app."
+  instances_label: "Instances"
+  search_label: "Search names, people and roles"
+  show_off: "Show switched-off and service accounts"
+  portal_heading: "Portal accounts"
+  # {count} is a number.
+  accounts_count: "{count} accounts"
+  accounts_one: "1 account"
+  stat_portal: "Portal accounts"
+  stat_apps: "Apps"
+  stat_app_accounts: "App accounts"
+  stat_unplaced: "Not linked to a person"
+  # {when} is how long ago.
+  synced: "App accounts last refreshed {when}. They refresh every hour."
+  never_synced: "App accounts have not been fetched yet. They refresh every hour."
+  no_instances: "No active instances."
+  no_apps: "No apps in this instance's catalog."
+  none_here: "No accounts here."
+  none_match: "Nothing matches."
+  key_problem: "Can't read this app"
+  off: "Off"
+  expired: "Expired"
+  service: "Service"
+  owner: "Owner"
+  role_instance_admin: "Instance admin"
+  role_admin: "Admin"
+  role_user: "User"
+  role_viewer: "Viewer"
+  # {name} is the person's name.
+  person_title: "Linked to {name}"
 
 # The Jobs screen (owner only; static/js/jobs.js). A job you add can have a
 # name here, as job_<name> with dashes as underscores; one without shows its

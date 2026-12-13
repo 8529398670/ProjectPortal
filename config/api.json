@@ -739,6 +739,14 @@
             },
             "type": "array"
           },
+          "color": {
+            "description": "The app's color, as #rrggbb.",
+            "type": "string"
+          },
+          "icon": {
+            "description": "The Bootstrap icon name an admin chose for the app.",
+            "type": "string"
+          },
           "key_status": {
             "description": "The portal's key for the app in this instance: ok, or invalid, not_admin or missing: why the instance cannot read the app.",
             "type": "string"

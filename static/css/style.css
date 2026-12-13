@@ -937,3 +937,84 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 [data-viewing] [data-sign-in] {
   display: none !important;
 }
+
+/* The Directory screen (directory.js): instance pills, stat tiles, and one
+   card for the portal's accounts beside a grid of app cards. */
+.directory-instances { display: flex; flex-wrap: wrap; gap: .5rem; }
+.directory-instance {
+  display: inline-flex; align-items: center; gap: .5rem;
+  padding: .45rem .9rem; border: 1px solid var(--app-border); border-radius: var(--bs-border-radius-pill);
+  background: var(--app-surface); color: var(--bs-body-color); font-weight: 500;
+  transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s;
+}
+.directory-instance:hover { border-color: color-mix( in srgb , var(--app-accent) 55% , var(--app-border) ); }
+.directory-instance.active { background: var(--app-accent); border-color: var(--app-accent); color: var(--app-accent-fg); box-shadow: var(--app-shadow-sm); }
+.directory-instance-count {
+  min-width: 1.5rem; padding: 0 .4rem; border-radius: var(--bs-border-radius-pill);
+  background: color-mix( in srgb , currentColor 14% , transparent ); font-size: .8rem; text-align: center;
+}
+.directory-search { position: relative; min-width: 14rem; }
+.directory-search .bi { position: absolute; left: .85rem; top: 50%; transform: translateY( -50% ); color: var(--app-btn-secondary-text); pointer-events: none; }
+.directory-search .form-control { padding-left: 2.4rem; border-radius: var(--bs-border-radius-pill); }
+
+.directory-stats { display: grid; grid-template-columns: repeat( auto-fit , minmax( 11rem , 1fr ) ); gap: .75rem; }
+.directory-stat {
+  display: flex; align-items: center; gap: .85rem; padding: .9rem 1.1rem;
+  background: var(--app-surface); border: 1px solid var(--app-border); border-radius: var(--bs-border-radius-lg); box-shadow: var(--app-shadow-sm);
+}
+.directory-stat > .bi {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 2.5rem; height: 2.5rem; border-radius: var(--bs-border-radius);
+  background: color-mix( in srgb , var(--app-accent) 14% , transparent ); color: var(--app-accent-text); font-size: 1.2rem;
+}
+.directory-stat-value { font-size: 1.5rem; font-weight: 600; line-height: 1.1; }
+.directory-stat-label { font-size: .8rem; color: var(--app-btn-secondary-text); }
+
+.directory-layout { display: grid; grid-template-columns: minmax( 0 , 1fr ); gap: 1rem; align-items: start; }
+@media (min-width: 1200px) {
+  .directory-layout { grid-template-columns: minmax( 18rem , 22rem ) minmax( 0 , 1fr ); }
+  .directory-portal { position: sticky; top: calc( var(--app-navbar-height) + 1rem ); }
+}
+.directory-apps { display: grid; grid-template-columns: repeat( auto-fill , minmax( 19rem , 1fr ) ); gap: 1rem; align-items: start; }
+.directory-portal .card-body { border-top: 3px solid var(--app-accent); border-radius: inherit; }
+.directory-app { overflow: hidden; }
+
+.directory-card-head { display: flex; align-items: center; gap: .75rem; margin-bottom: .75rem; }
+.directory-app-icon {
+  --project-color: var(--bs-primary);
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  width: 2.5rem; height: 2.5rem; border-radius: var(--bs-border-radius);
+  background: color-mix( in srgb , var(--project-color) 16% , transparent ); color: var(--project-color); font-size: 1.2rem;
+}
+.directory-portal-icon { --project-color: var(--app-accent); }
+
+.directory-list { list-style: none; margin: 0; padding: 0; }
+.directory-row { display: flex; align-items: center; gap: .7rem; padding: .55rem .25rem; border-top: 1px solid color-mix( in srgb , var(--app-border) 60% , transparent ); }
+.directory-row:first-child { border-top: 0; }
+.directory-row.is-off { opacity: .6; }
+.directory-row-main { flex: 1 1 auto; }
+.directory-row-name { font-weight: 500; }
+.directory-row-sub { display: flex; flex-wrap: wrap; gap: .25rem .75rem; font-size: .8rem; color: var(--app-btn-secondary-text); }
+.directory-person { display: inline-flex; align-items: center; gap: .15rem; color: var(--app-second-text); }
+.directory-row-tags { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: .3rem; }
+.directory-none { padding: .75rem .25rem; color: var(--app-btn-secondary-text); font-size: .9rem; }
+
+.directory-avatar {
+  --avatar-hue: 210;
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  width: 2.1rem; height: 2.1rem; border-radius: 50%;
+  background: hsl( var(--avatar-hue) 70% 50% / .16 ); color: hsl( var(--avatar-hue) 60% 38% );
+  font-size: .78rem; font-weight: 600; letter-spacing: .02em;
+}
+:root[data-bs-theme="dark"] .directory-avatar { background: hsl( var(--avatar-hue) 60% 55% / .22 ); color: hsl( var(--avatar-hue) 75% 75% ); }
+
+.directory-role, .directory-state {
+  display: inline-flex; align-items: center; padding: .15rem .55rem; border-radius: var(--bs-border-radius-pill);
+  font-size: .72rem; font-weight: 600; white-space: nowrap;
+}
+.directory-role-user { background: color-mix( in srgb , var(--app-btn-secondary) 15% , transparent ); color: var(--app-btn-secondary-text); }
+.directory-role-admin { background: color-mix( in srgb , var(--app-accent) 15% , transparent ); color: var(--app-accent-text); }
+.directory-role-owner { background: color-mix( in srgb , var(--app-second) 16% , transparent ); color: var(--app-second-text); }
+.directory-role-service { background: color-mix( in srgb , var(--app-btn-dark) 12% , transparent ); color: var(--app-btn-dark-text); }
+.directory-state.is-off { background: color-mix( in srgb , var(--app-btn-danger) 14% , transparent ); color: var(--app-btn-danger-text); }
+.directory-state.is-expired { background: color-mix( in srgb , var(--app-btn-warning) 20% , transparent ); color: var(--app-btn-warning-text); }
