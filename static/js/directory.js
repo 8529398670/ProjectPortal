@@ -6,7 +6,7 @@
 // instance's last people-sync (GET /api/owner/instances/{iid}/directory).
 // Refresh now runs that instance's people-sync in the background and polls
 // until it is done; Log in on an app account opens the app in a new tab,
-// signed in as that account. Switched-off, expired and service accounts are
+// signed in as that account (a portal account's too). Switched-off, expired and service accounts are
 // hidden until the switch shows them; the search narrows every list at once.
 const Directory = {
   storageKey: "directory-instance",
@@ -114,10 +114,13 @@ const Directory = {
   async signIn( app , account , name ) {
     const tab = window.open( "about:blank" , "_blank" );
     try {
-      const answer = await Api.signInAsAccount( this.iid , app.project_id , account.remote_user_id );
+      const answer = app
+        ? await Api.signInAsAccount( this.iid , app.project_id , account.remote_user_id )
+        : await Api.signInAsPortalUser( this.iid , account.id );
       if ( tab ) {
         tab.opener = null;
-        tab.location.href = answer.login_url;
+        // A portal account's link is a path here: made whole before the blank tab reads it.
+        tab.location.href = new URL( answer.login_url , window.location.href ).href;
       } else {
         window.location.assign( answer.login_url );
       }
@@ -268,7 +271,8 @@ const Directory = {
       ].filter( Boolean ) } ),
       this.mayLogIn( app , account ) ? Dom.el( "button" , {
         class: "btn btn-sm btn-outline-primary directory-login",
-        attrs: { type: "button" , title: I18n.get( "directory.login_title" ).replace( /\{app\}/g , () => app.project_name ).replace( /\{name\}/g , () => name ) },
+        attrs: { type: "button" , title: I18n.get( app ? "directory.login_title" : "directory.login_portal_title" )
+          .replace( /\{app\}/g , () => ( app ? app.project_name : "" ) ).replace( /\{name\}/g , () => name ) },
         children: [
           Dom.el( "i" , { class: "bi bi-box-arrow-in-right me-1" , attrs: { "aria-hidden": "true" } } ),
           Dom.el( "span" , { text: I18n.get( "directory.login_button" ) } ),
@@ -278,10 +282,11 @@ const Directory = {
     ].filter( Boolean ) } );
   },
 
-  // An app account the portal can sign in as: not the portal's own, not
-  // switched off, on an app whose key works.
+  // An account the portal can sign in as: a person's, not switched off, and
+  // for an app account, on an app whose key works.
   mayLogIn( app , account ) {
-    return Boolean( app ) && app.key_status === "ok" && !account.portal && !account.disabled && !account.expired;
+    if ( account.disabled || account.expired || account.kind === "service" ) return false;
+    return app ? app.key_status === "ok" && !account.portal : account.kind !== "owner";
   },
 
   // Initials on a color picked from the name, so the same name always gets it.

@@ -122,3 +122,37 @@ func ( handlers *Handlers ) signInAsAccount( c fiber.Ctx , in *directoryAccountP
 	reply = &projectLinkReply{ ProjectID: project.ID , LoginURL: link.URL }
 	return
 }
+
+type directoryUserPath struct {
+	instancePath
+	UserID uint64 `json:"user_id" path:"user_id" jsonschema:"minimum=1" jsonschema_description:"The account, in the instance."`
+}
+
+// signInAsPortalUser is a one-time login link for one of an instance's own
+// accounts, made as that instance's seat (the owner). The seat itself and
+// service accounts never get one.
+//
+// @route("POST /api/owner/instances/{iid}/directory/users/{user_id}/login", summary="Sign in to an instance as one of its accounts",
+//     tag="Instances", role=OWNER, use=[handlers.Guard.RequireControl], errors=(403,404,409,503),
+//     description="A fresh login link for an account of an instance: it works once, for 15 minutes, and replaces any "
+//         "unused link that account had. Its sessions elsewhere are untouched. Opening it in a browser signed in here "
+//         "signs that browser out of the owner's session first.",
+// )
+func ( handlers *Handlers ) signInAsPortalUser( c fiber.Ctx , in *directoryUserPath ) ( reply *projectLinkReply , err error ) {
+	store , release , err := handlers.acquireInstance( in.IID )
+	if err != nil { return }
+	defer release()
+	seat_id , err := models.OwnerID( store )
+	if err != nil { return }
+	if in.UserID == seat_id {
+		err = refuse( fiber.StatusConflict , "that is the instance's owner seat: open it from the Instances screen" ).coded( apidoc.CodeConflict )
+		return
+	}
+	options := models.OnceLink( models.KeyLoginLinkTTL )
+	options.ActorID = seat_id
+	credential , _ , token_err := models.IssueLoginLink( store , in.UserID , options )
+	if refused := actOnRefusal( token_err , "make a login link for" ); refused != nil { return nil , refused }
+	handlers.audit( c , logs.KindAuth , "signed in to an instance as one of its accounts" , fiber.Map{ "instance": in.IID , "user_id": in.UserID } )
+	reply = &projectLinkReply{ LoginURL: "/login/" + credential }
+	return
+}

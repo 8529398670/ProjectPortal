@@ -19457,6 +19457,104 @@
         "x-required-role": "owner"
       }
     },
+    "/api/owner/instances/{iid}/directory/users/{user_id}/login": {
+      "post": {
+        "description": "A fresh login link for an account of an instance: it works once, for 15 minutes, and replaces any unused link that account had. Its sessions elsewhere are untouched. Opening it in a browser signed in here signs that browser out of the owner's session first.",
+        "operationId": "post_api_owner_instances_iid_directory_users_user_id_login",
+        "parameters": [
+          {
+            "description": "The instance's id.",
+            "in": "path",
+            "name": "iid",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account, in the instance.",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "login_url": {
+                      "description": "Open it to sign in to the project. It works once, for 15 minutes. A credential: treat it like a password.",
+                      "type": "string"
+                    },
+                    "project_id": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "login_url",
+                    "project_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Sign in to an instance as one of its accounts",
+        "tags": [
+          "Instances"
+        ],
+        "x-required-role": "owner"
+      }
+    },
     "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/login": {
       "post": {
         "description": "A fresh login link for an account of an app in an instance: it works once, for 15 minutes, and replaces any unused link that account had. Its sessions elsewhere are untouched. 409 for the portal's own service account, or an owner the app cannot sign in from the portal; 424 when the app refused, with what it said.",

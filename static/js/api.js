@@ -351,6 +351,9 @@ const Api = {
   instanceAccounts( iid )      { return this.request( this.instancePath( iid , "accounts" ) ); },
   instanceDirectory( iid )     { return this.request( this.instancePath( iid , "directory" ) ); },
   syncInstanceDirectory( iid ) { return this.post( this.instancePath( iid , "directory/sync" ) , {} ); },
+  signInAsPortalUser( iid , userId ) {
+    return this.post( this.instancePath( iid , "directory/users/" + userId + "/login" ) , {} );
+  },
   signInAsAccount( iid , projectId , remoteUserId ) {
     return this.post( this.instancePath( iid , "directory/" + projectId + "/accounts/" + remoteUserId + "/login" ) , {} );
   },

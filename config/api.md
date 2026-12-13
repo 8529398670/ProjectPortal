@@ -4440,6 +4440,7 @@ Move one account to another group (see POST /api/owner/groups/{iid}/move), answe
 | POST | [`/api/owner/instances/{iid}/auth-overrides`](#post-apiownerinstancesiidauth-overrides) | Tighten sign-in for one instance | browser session only, the owner |
 | GET | [`/api/owner/instances/{iid}/directory`](#get-apiownerinstancesiiddirectory) | An instance's users and app accounts | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/directory/sync`](#post-apiownerinstancesiiddirectorysync) | Refresh an instance's app accounts now | browser session only, the owner |
+| POST | [`/api/owner/instances/{iid}/directory/users/{user_id}/login`](#post-apiownerinstancesiiddirectoryusersuser_idlogin) | Sign in to an instance as one of its accounts | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/login`](#post-apiownerinstancesiiddirectoryproject_idaccountsremote_user_idlogin) | Sign in to an app as one of its accounts | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/enter`](#post-apiownerinstancesiidenter) | Go into an instance as its owner | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/export`](#post-apiownerinstancesiidexport) | Download one instance | browser session only, the owner |
@@ -4712,6 +4713,37 @@ Start people-sync for one instance in the background: every app's accounts, and 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `ok` | boolean | yes |  |  |
+
+### POST /api/owner/instances/{iid}/directory/users/{user_id}/login
+
+Sign in to an instance as one of its accounts
+
+A fresh login link for an account of an instance: it works once, for 15 minutes, and replaces any unused link that account had. Its sessions elsewhere are untouched. Opening it in a browser signed in here signs that browser out of the owner's session first.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+| `user_id` | path | integer | yes | at least 1 | The account, in the instance. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `login_url` | string | yes |  | Open it to sign in to the project. It works once, for 15 minutes. A credential: treat it like a password. |
+| `project_id` | integer | yes |  |  |
 
 ### POST /api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/login
 

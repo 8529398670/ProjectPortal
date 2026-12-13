@@ -1262,6 +1262,14 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Status: 202,
 		Errors: []int{ 400 , 403 , 404 , 409 , 503 },
 	} , handlers.syncInstanceDirectory , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/directory/users/{user_id}/login" , apidoc.Op{
+		Summary: "Sign in to an instance as one of its accounts",
+		Description: "A fresh login link for an account of an instance: it works once, for 15 minutes, and replaces any unused link that account had. Its sessions elsewhere are untouched. Opening it in a browser signed in here signs that browser out of the owner's session first.",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 403 , 404 , 409 , 503 },
+	} , handlers.signInAsPortalUser , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
 	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/login" , apidoc.Op{
 		Summary: "Sign in to an app as one of its accounts",
 		Description: "A fresh login link for an account of an app in an instance: it works once, for 15 minutes, and replaces any unused link that account had. Its sessions elsewhere are untouched. 409 for the portal's own service account, or an owner the app cannot sign in from the portal; 424 when the app refused, with what it said.",
