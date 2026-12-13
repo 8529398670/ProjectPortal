@@ -1533,6 +1533,8 @@ groups:
   add_apps_button: "Add apps"
   add_apps_heading: "Add apps to {name}"
   nothing_to_add: "Every control app with a working key is already in this group."
+  remove_app_label: "Remove {name} from this group"
+  remove_app_confirm: "Remove {name} from {group}? Its portal key and everyone's membership of it go. The app's instance and its data stay in the app. Add apps then makes {group} a new, empty instance there."
   move_button: "Move…"
   move_heading: "Move from {name}"
   move_check: "Check"

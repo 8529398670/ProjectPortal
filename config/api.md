@@ -4050,6 +4050,7 @@ Runs POST /api/admin/projects/{project_id}/access/{user_id} once per item: items
 | POST | [`/api/owner/groups`](#post-apiownergroups) | Create a group | browser session only, the owner |
 | POST | [`/api/owner/groups/{iid}/apps`](#post-apiownergroupsiidapps) | Add apps to a group | browser session only, the owner |
 | POST | [`/api/owner/groups/{iid}/apps/{project_id}/move`](#post-apiownergroupsiidappsproject_idmove) | Move an app to another group | browser session only, the owner |
+| POST | [`/api/owner/groups/{iid}/apps/{project_id}/remove`](#post-apiownergroupsiidappsproject_idremove) | Remove an app from a group | browser session only, the owner |
 | POST | [`/api/owner/groups/{iid}/move`](#post-apiownergroupsiidmove) | Move apps and people to another group | browser session only, the owner |
 | POST | [`/api/owner/groups/{iid}/people/{user_id}/move`](#post-apiownergroupsiidpeopleuser_idmove) | Move a person to another group | browser session only, the owner |
 
@@ -4333,6 +4334,36 @@ Move one app's catalog entry to another group (see POST /api/owner/groups/{iid}/
 **Reply 200**: Success
 
 [`GroupMove`](#groupmove).
+
+### POST /api/owner/groups/{iid}/apps/{project_id}/remove
+
+Remove an app from a group
+
+Take one app out of the group's catalog, with its portal key and everyone's membership of it. The app's instance and its data stay in the app. Add apps can then make the group a new instance there.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 410, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+| `project_id` | path | integer | yes | at least 1 | The app's project id in this group. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
 
 ### POST /api/owner/groups/{iid}/move
 

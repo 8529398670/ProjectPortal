@@ -326,6 +326,9 @@ const Api = {
   },
   addGroupApps( iid , appIDs ) {
     return this.post( "/api/owner/groups/" + encodeURIComponent( iid ) + "/apps" , { app_ids: appIDs } );
+  },
+  removeGroupApp( iid , projectID ) {
+    return this.post( "/api/owner/groups/" + encodeURIComponent( iid ) + "/apps/" + encodeURIComponent( projectID ) + "/remove" , {} );
   },  // Move apps and people to another group, people first. dryRun answers
   // what would happen and changes nothing.
   moveGroup( iid , toIID , projectIDs , userIDs , dryRun ) {

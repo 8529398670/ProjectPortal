@@ -118,9 +118,33 @@ const Groups = {
         group.status === "active" && this.moveTargets( group ).length ? this.button( "groups.move_button" , () => this.onMove( group ) ) : null,
       ].filter( Boolean ) } ),
       Dom.el( "div" , { class: "d-flex flex-wrap gap-1 mt-1" , children: group.apps.length
-        ? group.apps.map( ( app ) => Dom.badge( app.name , app.key_status === "ok" && app.health === "up" ? "primary" : "warning" ) )
+        ? group.apps.map( ( app ) => this.appChip( group , app ) )
         : [ Dom.el( "span" , { class: "small text-body-secondary" , text: I18n.get( "groups.no_apps" ) } ) ] } ),
     ] } ) ) );
+  },
+
+  // One app of a group: its badge, and on an active group a button that
+  // takes it out of the group's catalog.
+  appChip( group , app ) {
+    const badge = Dom.badge( app.name , app.key_status === "ok" && app.health === "up" ? "primary" : "warning" );
+    if ( group.status !== "active" ) return badge;
+    const label = I18n.get( "groups.remove_app_label" ).replace( "{name}" , () => app.name );
+    return Dom.el( "span" , { class: "d-inline-flex align-items-center gap-1" , children: [
+      badge,
+      Dom.el( "button" , { class: "btn-close small" , attrs: { type: "button" , title: label , "aria-label": label } ,
+        on: { click: () => this.onRemoveApp( group , app ) } } ),
+    ] } );
+  },
+
+  async onRemoveApp( group , app ) {
+    const text = I18n.get( "groups.remove_app_confirm" ).replace( "{name}" , () => app.name ).replace( "{group}" , () => group.name );
+    if ( !( await Dom.confirm( text ) ) ) return;
+    try {
+      await Api.removeGroupApp( group.iid , app.project_id );
+    } catch ( error ) {
+      App.showError( error.message );
+    }
+    await this.refresh();
   },
 
   // The other active groups, as Dom.form "select" options.

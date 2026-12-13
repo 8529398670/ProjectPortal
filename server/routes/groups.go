@@ -523,3 +523,46 @@ func groupAudit( results []groupAppResult ) ( detail []fiber.Map ) {
 	}
 	return
 }
+
+type removeGroupAppRequest struct {
+	instancePath
+	ProjectID uint64 `json:"project_id" path:"project_id" jsonschema:"minimum=1" jsonschema_description:"The app's project id in this group." error:"invalid project id"`
+}
+
+// removeGroupApp takes an app out of a group's catalog, with its portal key
+// and everyone's membership of it, so Add apps can make it a new instance
+// there: the way back for an entry whose key is lost. The app instance
+// itself, and its accounts and data, stay in the app.
+//
+// @route("POST /api/owner/groups/{iid}/apps/{project_id}/remove", summary="Remove an app from a group",
+//     tag="Groups", role=OWNER, use=[handlers.Guard.RequireControl], errors=(404,410),
+//     description="Take one app out of the group's catalog, with its portal key and everyone's membership of it. "
+//         "The app's instance and its data stay in the app. Add apps can then make the group a new instance there.",
+// )
+func ( handlers *Handlers ) removeGroupApp( c fiber.Ctx , in *removeGroupAppRequest ) ( reply *okReply , err error ) {
+	instance , ok := handlers.Instances.Get( in.IID )
+	if ok == false {
+		err = refuse( fiber.StatusNotFound , "no such group" )
+		return
+	}
+	if instance.Active() == false {
+		err = refuse( fiber.StatusGone , "that group is archived" )
+		return
+	}
+	store , release , err := handlers.Instances.Acquire( instance.IID )
+	if err != nil { return }
+	defer release()
+	project , get_err := models.GetProject( store , in.ProjectID )
+	if get_err != nil {
+		err = refuse( fiber.StatusNotFound , "that app is not in this group" )
+		return
+	}
+	if err = models.DeleteProject( store , project.ID , 0 ); errors.Is( err , db.ErrNotFound ) {
+		err = refuse( fiber.StatusNotFound , "that app is not in this group" )
+		return
+	}
+	if err != nil { return }
+	handlers.audit( c , logs.KindAdmin , "app removed from group" , fiber.Map{ "instance": instance.IID , "project_id": project.ID , "name": project.Name , "scope": project.KeyFacts.Scope } )
+	reply = &okReply{ Ok: true }
+	return
+}

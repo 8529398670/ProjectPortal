@@ -18242,6 +18242,99 @@
         "x-required-role": "owner"
       }
     },
+    "/api/owner/groups/{iid}/apps/{project_id}/remove": {
+      "post": {
+        "description": "Take one app out of the group's catalog, with its portal key and everyone's membership of it. The app's instance and its data stay in the app. Add apps can then make the group a new instance there.",
+        "operationId": "post_api_owner_groups_iid_apps_project_id_remove",
+        "parameters": [
+          {
+            "description": "The instance's id.",
+            "in": "path",
+            "name": "iid",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The app's project id in this group.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "410": {
+            "$ref": "#/components/responses/E410"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Remove an app from a group",
+        "tags": [
+          "Groups"
+        ],
+        "x-required-role": "owner"
+      }
+    },
     "/api/owner/groups/{iid}/move": {
       "post": {
         "description": "Move apps and accounts of this group to another, people first. An app's instance stays where it is; its catalog entry, key, icon and the memberships of people who move with it go to the target group, and the memberships of people who stay are parked until they follow. A person gets a new account there with the same name, role, password, PIN and two-factor, and a one-use login link; their old account and its credentials end. Refused, with nothing changed, for the owner seat, a service account, the group's last instance admin, a username or app address the target already has, or a full target. dry_run answers what would happen.",

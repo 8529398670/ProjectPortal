@@ -1168,6 +1168,14 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Role: apidoc.Owner,
 		Errors: []int{ 400 , 403 , 404 , 409 , 410 },
 	} , handlers.moveGroupApp , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "POST" , "/api/owner/groups/{iid}/apps/{project_id}/remove" , apidoc.Op{
+		Summary: "Remove an app from a group",
+		Description: "Take one app out of the group's catalog, with its portal key and everyone's membership of it. The app's instance and its data stay in the app. Add apps can then make the group a new instance there.",
+		Tag: "Groups",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 403 , 404 , 410 },
+	} , handlers.removeGroupApp , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
 	apidoc.Mount( app , "POST" , "/api/owner/groups/{iid}/move" , apidoc.Op{
 		Summary: "Move apps and people to another group",
 		Description: "Move apps and accounts of this group to another, people first. An app's instance stays where it is; its catalog entry, key, icon and the memberships of people who move with it go to the target group, and the memberships of people who stay are parked until they follow. A person gets a new account there with the same name, role, password, PIN and two-factor, and a one-use login link; their old account and its credentials end. Refused, with nothing changed, for the owner seat, a service account, the group's last instance admin, a username or app address the target already has, or a full target. dry_run answers what would happen.",
