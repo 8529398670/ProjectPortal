@@ -6,6 +6,7 @@ import (
 	fs "io/fs"
 	log "log"
 	filepath "path/filepath"
+	sort "sort"
 	time "time"
 
 	fiber "github.com/gofiber/fiber/v3"
@@ -332,6 +333,79 @@ func ( handlers *Handlers ) listInstanceAccounts( c fiber.Ctx , in *instancePath
 	for _ , row := range rows {
 		if row.Kind != models.KindOwner { reply.Users = append( reply.Users , row ) }
 	}
+	return
+}
+
+type directoryAccount struct {
+	personAccount
+	Person string `json:"person,omitempty" jsonschema_description:"The person this account is placed with on the instance's People screen, if any."`
+}
+
+func ( directoryAccount ) APIName() ( name string ) { name = "DirectoryAccount"; return }
+
+type directoryApp struct {
+	ProjectID   uint64             `json:"project_id"`
+	ProjectName string             `json:"project_name"`
+	KeyStatus   string             `json:"key_status" jsonschema_description:"The portal's key for the app in this instance: ok, or invalid, not_admin or missing: why the instance cannot read the app."`
+	Accounts    []directoryAccount `json:"accounts" jsonschema_description:"The app's accounts as the instance's last people-sync saw them."`
+}
+
+func ( directoryApp ) APIName() ( name string ) { name = "DirectoryApp"; return }
+
+type instanceDirectoryReply struct {
+	Users    []userRow      `json:"users" jsonschema_description:"The instance's own accounts, its owner seat left out."`
+	Apps     []directoryApp `json:"apps" jsonschema_description:"Each app in the instance's catalog, and its accounts."`
+	SyncedAt *time.Time     `json:"synced_at" jsonschema_description:"When the oldest app account was last seen; null before the instance's first people-sync."`
+}
+
+// instanceDirectory is who is in an instance: its own accounts, and each
+// app's accounts from that instance's last people-sync. Nothing here calls
+// an app.
+//
+// @route("GET /api/owner/instances/{iid}/directory", summary="An instance's users and app accounts",
+//     tag="Instances", role=OWNER, use=[handlers.Guard.RequireControl], errors=(404,503),
+//     description="The instance's own accounts, and each app's accounts as the instance's last people-sync saw them.",
+// )
+func ( handlers *Handlers ) instanceDirectory( c fiber.Ctx , in *instancePath ) ( reply *instanceDirectoryReply , err error ) {
+	store , release , err := handlers.acquireInstance( in.IID )
+	if err != nil { return }
+	defer release()
+	rows , err := userRowsIn( store , "" )
+	if err != nil { return }
+	reply = &instanceDirectoryReply{ Users: []userRow{} , Apps: []directoryApp{} }
+	for _ , row := range rows {
+		if row.Kind != models.KindOwner { reply.Users = append( reply.Users , row ) }
+	}
+	book , err := models.ReadPeople( store )
+	if err != nil { return }
+	names , err := handlers.projectNamesIn( store )
+	if err != nil { return }
+	projects , err := models.ListProjects( store )
+	if err != nil { return }
+	by_project := map[uint64][]models.Account{}
+	for _ , snapshot := range book.Snapshots {
+		project_id := snapshot.Account.ProjectID
+		if project_id == models.PortalProject { continue }
+		by_project[ project_id ] = append( by_project[ project_id ] , snapshot.Account )
+		if reply.SyncedAt == nil || snapshot.SyncedAt.Before( *reply.SyncedAt ) {
+			at := snapshot.SyncedAt
+			reply.SyncedAt = &at
+		}
+	}
+	for _ , project := range projects {
+		app := directoryApp{ ProjectID: project.ID , ProjectName: project.Name , KeyStatus: project.KeyStatus , Accounts: []directoryAccount{} }
+		accounts := by_project[ project.ID ]
+		sort.Slice( accounts , func( a int , b int ) bool { return accounts[ a ].RemoteUserID < accounts[ b ].RemoteUserID } )
+		for _ , account := range accounts {
+			entry := directoryAccount{ personAccount: accountRow( book , names , account ) }
+			if link := book.Links[ account.Key() ]; link != nil {
+				if person := book.People[ link.PersonID ]; person != nil { entry.Person = person.DisplayName }
+			}
+			app.Accounts = append( app.Accounts , entry )
+		}
+		reply.Apps = append( reply.Apps , app )
+	}
+	sort.Slice( reply.Apps , func( a int , b int ) bool { return reply.Apps[ a ].ProjectName < reply.Apps[ b ].ProjectName } )
 	return
 }
 

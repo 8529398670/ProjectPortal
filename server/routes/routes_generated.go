@@ -1245,6 +1245,14 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Role: apidoc.Owner,
 		Errors: []int{ 400 , 403 , 404 , 410 },
 	} , handlers.setInstanceOverrides , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "GET" , "/api/owner/instances/{iid}/directory" , apidoc.Op{
+		Summary: "An instance's users and app accounts",
+		Description: "The instance's own accounts, and each app's accounts as the instance's last people-sync saw them.",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 404 , 503 },
+	} , handlers.instanceDirectory , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
 	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/enter" , apidoc.Op{
 		Summary: "Go into an instance as its owner",
 		Tag: "Instances",

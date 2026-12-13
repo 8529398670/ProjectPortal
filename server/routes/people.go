@@ -84,16 +84,7 @@ func ( handlers *Handlers ) listPeople( c fiber.Ctx , in *apidoc.None ) ( reply 
 	if err != nil { return }
 	names , err := handlers.projectNames( c )
 	if err != nil { return }
-	row := func( account models.Account ) ( result personAccount ) {
-		result = personAccount{ ProjectID: account.ProjectID , ProjectName: names[ account.ProjectID ] , RemoteUserID: account.RemoteUserID }
-		if snapshot := book.Snapshots[ account.Key() ]; snapshot != nil {
-			result.DisplayName , result.Role , result.Kind , result.Owner = snapshot.DisplayName , snapshot.Role , snapshot.Kind , snapshot.Owner
-			result.Portal , result.HandMade , result.Disabled , result.Expired = snapshot.Portal , snapshot.HandMadePortal() , snapshot.Disabled , snapshot.Expired
-			result.Devices , result.Listed , result.SyncedAt = snapshot.Devices , snapshot.Devices != nil , snapshot.SyncedAt
-		}
-		if result.Devices == nil { result.Devices = []models.Device{} }
-		return
-	}
+	row := func( account models.Account ) ( result personAccount ) { return accountRow( book , names , account ) }
 	rows := func( accounts []models.Account ) ( result []personAccount ) {
 		result = []personAccount{}
 		for _ , account := range accounts { result = append( result , row( account ) ) }
@@ -137,8 +128,25 @@ func ( handlers *Handlers ) listPeople( c fiber.Ctx , in *apidoc.None ) ( reply 
 	return
 }
 
+// accountRow is one account as the last people-sync saw it.
+func accountRow( book *models.PeopleBook , names map[uint64]string , account models.Account ) ( result personAccount ) {
+	result = personAccount{ ProjectID: account.ProjectID , ProjectName: names[ account.ProjectID ] , RemoteUserID: account.RemoteUserID }
+	if snapshot := book.Snapshots[ account.Key() ]; snapshot != nil {
+		result.DisplayName , result.Role , result.Kind , result.Owner = snapshot.DisplayName , snapshot.Role , snapshot.Kind , snapshot.Owner
+		result.Portal , result.HandMade , result.Disabled , result.Expired = snapshot.Portal , snapshot.HandMadePortal() , snapshot.Disabled , snapshot.Expired
+		result.Devices , result.Listed , result.SyncedAt = snapshot.Devices , snapshot.Devices != nil , snapshot.SyncedAt
+	}
+	if result.Devices == nil { result.Devices = []models.Device{} }
+	return
+}
+
 func ( handlers *Handlers ) projectNames( c fiber.Ctx ) ( names map[uint64]string , err error ) {
-	projects , err := models.ListProjects( handlers.store( c ) )
+	names , err = handlers.projectNamesIn( handlers.store( c ) )
+	return
+}
+
+func ( handlers *Handlers ) projectNamesIn( store *db.Store ) ( names map[uint64]string , err error ) {
+	projects , err := models.ListProjects( store )
 	if err != nil { return }
 	names = map[uint64]string{ models.PortalProject: handlers.cfg().ProjectName }
 	for _ , project := range projects { names[ project.ID ] = project.Name }

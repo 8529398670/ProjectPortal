@@ -4438,6 +4438,7 @@ Move one account to another group (see POST /api/owner/groups/{iid}/move), answe
 | POST | [`/api/owner/instances/{iid}/admins`](#post-apiownerinstancesiidadmins) | Appoint or remove an instance admin | browser session or API key, admins |
 | POST | [`/api/owner/instances/{iid}/archive`](#post-apiownerinstancesiidarchive) | Archive an instance | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/auth-overrides`](#post-apiownerinstancesiidauth-overrides) | Tighten sign-in for one instance | browser session only, the owner |
+| GET | [`/api/owner/instances/{iid}/directory`](#get-apiownerinstancesiiddirectory) | An instance's users and app accounts | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/enter`](#post-apiownerinstancesiidenter) | Go into an instance as its owner | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/export`](#post-apiownerinstancesiidexport) | Download one instance | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/limits`](#post-apiownerinstancesiidlimits) | Set an instance's limits | browser session only, the owner |
@@ -4654,6 +4655,31 @@ Tighten sign-in for one instance
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `ok` | boolean | yes |  |  |
+
+### GET /api/owner/instances/{iid}/directory
+
+An instance's users and app accounts
+
+The instance's own accounts, and each app's accounts as the instance's last people-sync saw them.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `apps` | array of [`DirectoryApp`](#directoryapp) | yes |  | Each app in the instance's catalog, and its accounts. |
+| `synced_at` | string (date-time) or null | yes |  | When the oldest app account was last seen; null before the instance's first people-sync. |
+| `users` | array of [`User`](#user) | yes |  | The instance's own accounts, its owner seat left out. |
 
 ### POST /api/owner/instances/{iid}/enter
 
@@ -6034,6 +6060,40 @@ The shapes the routes above refer to by name.
 | `key_status` | string | yes |  | ok, invalid, not_control or missing. |
 | `name` | string | yes |  |  |
 | `version` | string | yes |  |  |
+
+### DirectoryAccount
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `devices` | array of object | yes |  | Its signed-in devices, when devices_listed. |
+| `devices[].created_at` | string (date-time) | yes |  |  |
+| `devices[].ip` | string | no |  |  |
+| `devices[].label` | string | no |  |  |
+| `devices[].last_seen_at` | string (date-time) or null | no |  |  |
+| `devices[].user_agent` | string | no |  |  |
+| `devices_listed` | boolean | yes |  | The app listed this account's devices (it has admin_sessions and the portal's key may read them). |
+| `disabled` | boolean | yes |  |  |
+| `display_name` | string | yes |  |  |
+| `expired` | boolean | yes |  |  |
+| `hand_made_portal` | boolean | yes |  | A person's account named like the portal's: one made by hand for the portal before Connect. Delete it in that app. |
+| `kind` | string | yes |  | person or service; empty from an app before contract 3. |
+| `owner` | boolean | yes |  |  |
+| `person` | string | no |  | The person this account is placed with on the instance's People screen, if any. |
+| `portal` | boolean | yes |  | The account the portal's own key belongs to there. |
+| `project_id` | integer | yes |  | The project, or 0 for this portal's own accounts. |
+| `project_name` | string | yes |  |  |
+| `remote_user_id` | integer | yes |  | The account's id there (a user id here for project 0). |
+| `role` | string | yes |  |  |
+| `synced_at` | string (date-time) | yes |  |  |
+
+### DirectoryApp
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `accounts` | array of [`DirectoryAccount`](#directoryaccount) | yes |  | The app's accounts as the instance's last people-sync saw them. |
+| `key_status` | string | yes |  | The portal's key for the app in this instance: ok, or invalid, not_admin or missing: why the instance cannot read the app. |
+| `project_id` | integer | yes |  |  |
+| `project_name` | string | yes |  |  |
 
 ### DuplicatedApp
 

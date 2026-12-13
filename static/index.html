@@ -1703,6 +1703,32 @@
             </div>
           </section>
 
+          <!-- One instance's users and app accounts; see instances.js. -->
+          <section id="instance-directory" class="card" hidden>
+            <div class="card-body">
+              <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <h3 id="instance-directory-heading" class="card-title mb-0 me-auto" tabindex="-1"></h3>
+                <button type="button" id="instance-directory-close" class="btn-close" data-i18n-attr="aria-label:nav.close"></button>
+              </div>
+              <p id="instance-directory-synced" class="small text-body-secondary"></p>
+              <h4 class="h6 mt-3" data-i18n="instances.directory_users_heading"></h4>
+              <div class="table-responsive">
+                <table id="instance-directory-users" class="table table-sm align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th scope="col" data-i18n="instances.directory_name"></th>
+                      <th scope="col" data-i18n="instances.directory_role"></th>
+                      <th scope="col" data-i18n="instances.directory_status"></th>
+                      <th scope="col" data-i18n="instances.directory_created"></th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+              <div id="instance-directory-apps" class="vstack gap-3 mt-4"></div>
+            </div>
+          </section>
+
           <section id="legacy-box" class="card" hidden>
             <div class="card-body">
               <h3 class="card-title" data-i18n="instances.legacy_heading"></h3>

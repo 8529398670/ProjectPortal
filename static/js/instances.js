@@ -20,6 +20,7 @@ const Instances = {
     Dom.onSubmit( Dom.get( "create-instance-form" ) , ( event ) => this.onCreate( event ) );
     Dom.get( "instance-link-copy" ).addEventListener( "click" , () => Dom.copy( Dom.get( "instance-link-value" ) ) );
     Dom.onPress( Dom.get( "legacy-end-button" ) , () => this.onEndLegacy() );
+    Dom.onPress( Dom.get( "instance-directory-close" ) , () => this.closeDirectory() );
     window.addEventListener( "nav" , () => {
       if ( Nav.current() === "instances" ) this.refresh();
     } );
@@ -107,6 +108,7 @@ const Instances = {
   actions( instance ) {
     const active = instance.status === "active";
     return [
+      active ? this.button( "instances.users_button" , () => this.onDirectory( instance ) ) : null,
       active ? this.button( "instances.enter_button" , () => this.handOff( Api.enterInstance( instance.iid ) ) ) : null,
       active ? this.button( "instances.admins_button" , () => this.onAdmins( instance ) ) : null,
       this.button( "instances.rename_button" , () => this.onRename( instance ) ),
@@ -205,6 +207,81 @@ const Instances = {
       },
     } );
     if ( saved ) Dom.toast( I18n.get( "ui.saved" ) , "ok" );
+  },
+
+  // Who is in one instance: its own accounts, and each app's accounts from
+  // that instance's last people-sync. Shown in a card under the table.
+  async onDirectory( instance ) {
+    const listing = await Api.instanceDirectory( instance.iid );
+    const card = Dom.get( "instance-directory" );
+    card.setAttribute( "data-iid" , instance.iid );
+    Dom.text( Dom.get( "instance-directory-heading" ) , I18n.get( "instances.directory_heading" ).replace( "{name}" , () => instance.name ) );
+    Dom.text( Dom.get( "instance-directory-synced" ) , listing.synced_at
+      ? I18n.get( "instances.directory_synced" ).replace( "{when}" , () => Dom.ago( new Date( listing.synced_at ) ) )
+      : I18n.get( "instances.directory_never_synced" ) );
+
+    const users = Dom.get( "instance-directory-users" ).querySelector( "tbody" );
+    Dom.swap( users , ...( listing.users.length ? listing.users.map( ( user ) => Dom.el( "tr" , { children: [
+      Dom.el( "td" , { children: [
+        Dom.el( "div" , { text: user.display_name } ),
+        user.username ? Dom.el( "div" , { class: "small text-body-secondary" , text: user.username } ) : null,
+      ].filter( Boolean ) } ),
+      Dom.el( "td" , { text: this.role( user.role , user.kind ) } ),
+      Dom.el( "td" , { children: [ this.state( user ) ] } ),
+      Dom.el( "td" , { class: "text-nowrap" , children: [ Dom.when( user.created_at ) ] } ),
+    ] } ) ) : [ this.emptyRow( 4 , "instances.directory_users_empty" ) ] ) );
+
+    const apps = Dom.get( "instance-directory-apps" );
+    Dom.swap( apps , ...( listing.apps.length ? listing.apps.map( ( app ) => this.directoryApp( app ) )
+      : [ Dom.el( "p" , { class: "text-body-secondary mb-0" , text: I18n.get( "instances.directory_apps_empty" ) } ) ] ) );
+
+    Dom.show( card , true );
+    Dom.reveal( card , "start" );
+    Dom.get( "instance-directory-heading" ).focus( { preventScroll: true } );
+  },
+
+  directoryApp( app ) {
+    const header = Dom.el( "div" , { class: "d-flex flex-wrap align-items-center gap-2" , children: [
+      Dom.el( "h4" , { class: "h6 mb-0" , text: app.project_name } ),
+      Dom.el( "span" , { class: "small text-body-secondary" , text: String( app.accounts.length ) } ),
+      app.key_status && app.key_status !== "ok" ? Dom.badge( I18n.get( "instances.directory_key_problem" ) , "warning" ) : null,
+    ].filter( Boolean ) } );
+    const rows = app.accounts.length ? app.accounts.map( ( account ) => Dom.el( "tr" , { children: [
+      Dom.el( "td" , { text: account.display_name || "#" + account.remote_user_id } ),
+      Dom.el( "td" , { text: this.role( account.role , account.kind , account.owner ) } ),
+      Dom.el( "td" , { text: account.person || "" } ),
+      Dom.el( "td" , { children: [ this.state( account ) ] } ),
+    ] } ) ) : [ this.emptyRow( 4 , "instances.directory_app_empty" ) ];
+    const table = Dom.el( "div" , { class: "table-responsive" , children: [ Dom.el( "table" , { class: "table table-sm align-middle mb-0" , children: [
+      Dom.el( "thead" , { children: [ Dom.el( "tr" , { children: [
+        "instances.directory_name" , "instances.directory_role" , "instances.directory_person" , "instances.directory_status" ,
+      ].map( ( key ) => Dom.el( "th" , { attrs: { scope: "col" } , text: I18n.get( key ) } ) ) } ) ] } ),
+      Dom.el( "tbody" , { children: rows } ),
+    ] } ) ] } );
+    return Dom.el( "div" , { children: [ header , table ] } );
+  },
+
+  role( role , kind , owner ) {
+    if ( owner ) return I18n.get( "instances.directory_owner" );
+    if ( kind === "service" ) return I18n.get( "instances.directory_service" );
+    return I18n.get( "instances.role_" + role ) || role || "";
+  },
+
+  state( account ) {
+    if ( account.expired ) return Dom.badge( I18n.get( "instances.directory_expired" ) , "warning" );
+    if ( account.disabled ) return Dom.badge( I18n.get( "instances.directory_disabled" ) , "secondary" );
+    return Dom.badge( I18n.get( "instances.directory_active" ) , "success" );
+  },
+
+  emptyRow( columns , key ) {
+    return Dom.el( "tr" , { children: [ Dom.el( "td" , { class: "text-body-secondary" , attrs: { colspan: String( columns ) } , text: I18n.get( key ) } ) ] } );
+  },
+
+  closeDirectory() {
+    const card = Dom.get( "instance-directory" );
+    Dom.show( card , false );
+    const row = Dom.all( "[data-key=\"instance-" + card.getAttribute( "data-iid" ) + "\"] button" )[ 0 ];
+    if ( row ) row.focus();
   },
 
   async onArchive( instance ) {
