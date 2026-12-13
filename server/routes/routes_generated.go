@@ -1253,6 +1253,23 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Role: apidoc.Owner,
 		Errors: []int{ 400 , 404 , 503 },
 	} , handlers.instanceDirectory , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/directory/sync" , apidoc.Op{
+		Summary: "Refresh an instance's app accounts now",
+		Description: "Start people-sync for one instance in the background: every app's accounts, and the instance's own. Read the directory again for the result; its syncing field is true until it finishes. 409 when one is already running.",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Status: 202,
+		Errors: []int{ 400 , 403 , 404 , 409 , 503 },
+	} , handlers.syncInstanceDirectory , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/login" , apidoc.Op{
+		Summary: "Sign in to an app as one of its accounts",
+		Description: "A fresh login link for an account of an app in an instance: it works once, for 15 minutes, and replaces any unused link that account had. Its sessions elsewhere are untouched. 409 for the portal's own service account, or an owner the app cannot sign in from the portal; 424 when the app refused, with what it said.",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 403 , 404 , 409 , 424 , 503 },
+	} , handlers.signInAsAccount , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
 	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/enter" , apidoc.Op{
 		Summary: "Go into an instance as its owner",
 		Tag: "Instances",

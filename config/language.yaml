@@ -1328,6 +1328,11 @@ directory:
   role_viewer: "Viewer"
   # {name} is the person's name.
   person_title: "Linked to {name}"
+  refresh: "Refresh now"
+  refreshing: "Refreshing…"
+  login_button: "Log in"
+  # {name} is the account's name, {app} the app's.
+  login_title: "Open {app} in a new tab, signed in as {name}. It replaces any unused login link {name} had there."
 
 # The Jobs screen (owner only; static/js/jobs.js). A job you add can have a
 # name here, as job_<name> with dashes as underscores; one without shows its

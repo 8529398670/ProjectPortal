@@ -4,7 +4,9 @@
 //
 // One instance at a time: its own accounts, and each app's accounts from that
 // instance's last people-sync (GET /api/owner/instances/{iid}/directory).
-// Nothing here calls an app. Switched-off, expired and service accounts are
+// Refresh now runs that instance's people-sync in the background and polls
+// until it is done; Log in on an app account opens the app in a new tab,
+// signed in as that account. Switched-off, expired and service accounts are
 // hidden until the switch shows them; the search narrows every list at once.
 const Directory = {
   storageKey: "directory-instance",
@@ -13,12 +15,15 @@ const Directory = {
   data: null,
   // Each load's number, so an older answer arriving late is dropped.
   loading: 0,
+  // The pending poll while a refresh runs.
+  pollTimer: null,
 
   init() {
     Dom.show( Dom.get( "directory-panel" ) , true );
     this.iid = sessionStorage.getItem( this.storageKey );
     Dom.typed( Dom.get( "directory-search" ) , () => this.render() , 150 );
     Dom.get( "directory-show-off" ).addEventListener( "change" , () => this.render() );
+    Dom.get( "directory-refresh" ).addEventListener( "click" , () => this.refresh() );
     window.addEventListener( "nav" , () => {
       if ( Nav.current() === "directory" ) this.load();
     } );
@@ -62,6 +67,64 @@ const Directory = {
     if ( ticket !== this.loading ) return;
     this.data = data;
     this.render();
+    this.schedulePoll();
+  },
+
+  async refresh() {
+    if ( !this.iid || ( this.data && this.data.syncing ) ) return;
+    try {
+      await Api.syncInstanceDirectory( this.iid );
+    } catch ( error ) {
+      // 409: one is already running, so just wait for it.
+      if ( error.status !== 409 ) {
+        App.showError( error.message );
+        return;
+      }
+    }
+    if ( this.data ) this.data.syncing = true;
+    this.renderRefresh();
+    this.schedulePoll();
+  },
+
+  // While a refresh runs, read the directory again every two seconds, on
+  // this screen and this instance only.
+  schedulePoll() {
+    clearTimeout( this.pollTimer );
+    if ( !this.data || !this.data.syncing ) return;
+    const iid = this.iid;
+    this.pollTimer = setTimeout( async () => {
+      if ( Nav.current() !== "directory" || iid !== this.iid ) return;
+      try {
+        await this.fetch();
+      } catch ( error ) {
+        App.showError( error.message );
+      }
+    } , 2000 );
+  },
+
+  renderRefresh() {
+    const button = Dom.get( "directory-refresh" );
+    const busy = Boolean( this.data && this.data.syncing );
+    button.disabled = !this.data || busy;
+    button.classList.toggle( "is-busy" , busy );
+    Dom.text( button.querySelector( "span" ) , I18n.get( busy ? "directory.refreshing" : "directory.refresh" ) );
+  },
+
+  // The tab is opened before the await, or the browser takes it for a popup.
+  async signIn( app , account , name ) {
+    const tab = window.open( "about:blank" , "_blank" );
+    try {
+      const answer = await Api.signInAsAccount( this.iid , app.project_id , account.remote_user_id );
+      if ( tab ) {
+        tab.opener = null;
+        tab.location.href = answer.login_url;
+      } else {
+        window.location.assign( answer.login_url );
+      }
+    } catch ( error ) {
+      if ( tab ) tab.close();
+      App.showError( error.message );
+    }
   },
 
   async pick( iid ) {
@@ -120,6 +183,7 @@ const Directory = {
 
   render() {
     const data = this.data;
+    this.renderRefresh();
     const body = Dom.get( "directory-body" );
     const empty = Dom.get( "directory-empty" );
     if ( !data ) {
@@ -148,7 +212,7 @@ const Directory = {
 
     const portal = this.visible( data.users , query );
     Dom.text( Dom.get( "directory-portal-count" ) , this.count( people.length ) );
-    Dom.swap( Dom.get( "directory-portal-list" ) , ...this.rows( portal , query , false ) );
+    Dom.swap( Dom.get( "directory-portal-list" ) , ...this.rows( portal , query , null ) );
 
     const apps = data.apps.map( ( app ) => ( { app: app , shown: this.visible( app.accounts , query ) } ) )
       .filter( ( entry ) => !query || entry.shown.length > 0 );
@@ -171,19 +235,20 @@ const Directory = {
     return number === 1 ? I18n.get( "directory.accounts_one" ) : I18n.get( "directory.accounts_count" ).replace( "{count}" , String( number ) );
   },
 
-  rows( accounts , query , withPerson ) {
+  // app is the app the accounts are on, null for the portal's own.
+  rows( accounts , query , app ) {
     if ( !accounts.length ) {
       return [ Dom.el( "li" , { class: "directory-none" , text: I18n.get( query ? "directory.none_match" : "directory.none_here" ) } ) ];
     }
-    return accounts.map( ( account ) => this.row( account , withPerson ) );
+    return accounts.map( ( account ) => this.row( account , app ) );
   },
 
-  row( account , withPerson ) {
+  row( account , app ) {
     const name = account.display_name || "#" + account.remote_user_id;
     const off = account.disabled || account.expired;
     const subtitle = [];
     if ( account.username ) subtitle.push( Dom.el( "span" , { text: account.username } ) );
-    if ( withPerson && account.person ) {
+    if ( app && account.person ) {
       subtitle.push( Dom.el( "span" , {
         class: "directory-person",
         attrs: { title: I18n.get( "directory.person_title" ).replace( "{name}" , () => account.person ) },
@@ -201,7 +266,22 @@ const Directory = {
         account.expired ? Dom.el( "span" , { class: "directory-state is-expired" , text: I18n.get( "directory.expired" ) } )
           : account.disabled ? Dom.el( "span" , { class: "directory-state is-off" , text: I18n.get( "directory.off" ) } ) : null,
       ].filter( Boolean ) } ),
-    ] } );
+      this.mayLogIn( app , account ) ? Dom.el( "button" , {
+        class: "btn btn-sm btn-outline-primary directory-login",
+        attrs: { type: "button" , title: I18n.get( "directory.login_title" ).replace( /\{app\}/g , () => app.project_name ).replace( /\{name\}/g , () => name ) },
+        children: [
+          Dom.el( "i" , { class: "bi bi-box-arrow-in-right me-1" , attrs: { "aria-hidden": "true" } } ),
+          Dom.el( "span" , { text: I18n.get( "directory.login_button" ) } ),
+        ],
+        on: { click: () => this.signIn( app , account , name ) },
+      } ) : null,
+    ].filter( Boolean ) } );
+  },
+
+  // An app account the portal can sign in as: not the portal's own, not
+  // switched off, on an app whose key works.
+  mayLogIn( app , account ) {
+    return Boolean( app ) && app.key_status === "ok" && !account.portal && !account.disabled && !account.expired;
   },
 
   // Initials on a color picked from the name, so the same name always gets it.
@@ -247,7 +327,7 @@ const Directory = {
           Dom.el( "span" , { text: I18n.get( "directory.key_problem" ) } ),
         ] } ) : null,
       ].filter( Boolean ) } ),
-      Dom.el( "ul" , { class: "directory-list" , children: this.rows( shown , query , true ) } ),
+      Dom.el( "ul" , { class: "directory-list" , children: this.rows( shown , query , app ) } ),
     ] } ) ] } );
   },
 };

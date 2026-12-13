@@ -358,6 +358,7 @@ type instanceDirectoryReply struct {
 	Users    []userRow      `json:"users" jsonschema_description:"The instance's own accounts, its owner seat left out."`
 	Apps     []directoryApp `json:"apps" jsonschema_description:"Each app in the instance's catalog, and its accounts."`
 	SyncedAt *time.Time     `json:"synced_at" jsonschema_description:"When the oldest app account was last seen; null before the instance's first people-sync."`
+	Syncing  bool           `json:"syncing" jsonschema_description:"A refresh started from the Directory is still running."`
 }
 
 // instanceDirectory is who is in an instance: its own accounts, and each
@@ -374,7 +375,7 @@ func ( handlers *Handlers ) instanceDirectory( c fiber.Ctx , in *instancePath ) 
 	defer release()
 	rows , err := userRowsIn( store , "" )
 	if err != nil { return }
-	reply = &instanceDirectoryReply{ Users: []userRow{} , Apps: []directoryApp{} }
+	reply = &instanceDirectoryReply{ Users: []userRow{} , Apps: []directoryApp{} , Syncing: directorySyncing( in.IID ) }
 	for _ , row := range rows {
 		if row.Kind != models.KindOwner { reply.Users = append( reply.Users , row ) }
 	}

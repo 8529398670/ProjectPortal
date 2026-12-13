@@ -350,6 +350,10 @@ const Api = {
   setInstanceOverrides( iid , overrides ) { return this.post( this.instancePath( iid , "auth-overrides" ) , overrides ); },
   instanceAccounts( iid )      { return this.request( this.instancePath( iid , "accounts" ) ); },
   instanceDirectory( iid )     { return this.request( this.instancePath( iid , "directory" ) ); },
+  syncInstanceDirectory( iid ) { return this.post( this.instancePath( iid , "directory/sync" ) , {} ); },
+  signInAsAccount( iid , projectId , remoteUserId ) {
+    return this.post( this.instancePath( iid , "directory/" + projectId + "/accounts/" + remoteUserId + "/login" ) , {} );
+  },
   setInstanceAdmin( iid , userId , on ) { return this.post( this.instancePath( iid , "admins" ) , { user_id: userId , on: on } ); },
   archiveInstance( iid )       { return this.post( this.instancePath( iid , "archive" ) ); },
   restoreInstance( iid )       { return this.post( this.instancePath( iid , "restore" ) ); },
