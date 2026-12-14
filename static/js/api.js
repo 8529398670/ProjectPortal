@@ -357,6 +357,39 @@ const Api = {
   signInAsAccount( iid , projectId , remoteUserId ) {
     return this.post( this.instancePath( iid , "directory/" + projectId + "/accounts/" + remoteUserId + "/login" ) , {} );
   },
+  directoryAccountPath( iid , projectId , remoteUserId , verb ) {
+    return this.instancePath( iid , "directory/" + projectId + "/accounts/" + remoteUserId + ( verb ? "/" + verb : "" ) );
+  },
+  setDirectoryRole( iid , projectId , remoteUserId , role ) {
+    return this.post( this.directoryAccountPath( iid , projectId , remoteUserId , "role" ) , { role: role } );
+  },
+  setDirectoryExpiry( iid , projectId , remoteUserId , days ) {
+    return this.post( this.directoryAccountPath( iid , projectId , remoteUserId , "expiry" ) , { expires_in_days: days } );
+  },
+  setDirectoryDisabled( iid , projectId , remoteUserId , disabled ) {
+    return this.post( this.directoryAccountPath( iid , projectId , remoteUserId , "disabled" ) , { disabled: disabled } );
+  },
+  revokeDirectoryAccess( iid , projectId , remoteUserId ) {
+    return this.post( this.directoryAccountPath( iid , projectId , remoteUserId , "revoke-access" ) , {} );
+  },
+  deleteDirectoryAccount( iid , projectId , remoteUserId ) {
+    return this.post( this.directoryAccountPath( iid , projectId , remoteUserId , "delete" ) , {} );
+  },
+  directoryKeys( iid , projectId , remoteUserId ) {
+    return this.request( this.directoryAccountPath( iid , projectId , remoteUserId , "keys" ) );
+  },
+  revokeDirectoryKey( iid , projectId , remoteUserId , keyId ) {
+    return this.post( this.directoryAccountPath( iid , projectId , remoteUserId , "keys/" + encodeURIComponent( keyId ) + "/revoke" ) , {} );
+  },
+  createDirectoryAccount( iid , projectId , personId , role ) {
+    return this.post( this.instancePath( iid , "directory/" + projectId + "/accounts" ) , { person_id: personId , role: role } );
+  },
+  placeDirectoryAccount( iid , projectId , remoteUserId , personId , newName ) {
+    const body = { project_id: projectId , remote_user_id: remoteUserId };
+    if ( personId ) body.person_id = personId;
+    else body.new_name = newName;
+    return this.post( this.instancePath( iid , "directory/place" ) , body );
+  },
   setInstanceAdmin( iid , userId , on ) { return this.post( this.instancePath( iid , "admins" ) , { user_id: userId , on: on } ); },
   archiveInstance( iid )       { return this.post( this.instancePath( iid , "archive" ) ); },
   restoreInstance( iid )       { return this.post( this.instancePath( iid , "restore" ) ); },

@@ -172,6 +172,54 @@ func ReplaceSnapshots( store *db.Store , project_id uint64 , snapshots []Account
 	return
 }
 
+// LastSeen is when the account was last seen on any of its devices, or nil
+// when the app listed none.
+func ( snapshot *AccountSnapshot ) LastSeen() ( at *time.Time ) {
+	for _ , device := range snapshot.Devices {
+		seen := lastSeen( device )
+		if seen.IsZero() { continue }
+		if at == nil || seen.After( *at ) { at = &seen }
+	}
+	return
+}
+
+// PatchSnapshot changes one stored snapshot in place, after the portal
+// changed that account in its app, so it reads right before the next sync.
+// No snapshot: nothing to change.
+func PatchSnapshot( store *db.Store , account Account , mutate func( snapshot *AccountSnapshot ) ) ( err error ) {
+	err = store.Write( func( tx *db.Tx ) ( tx_err error ) {
+		snapshot := snapshotTx( tx , account )
+		if snapshot == nil { return }
+		mutate( snapshot )
+		tx_err = tx.Put( db.BucketAccountSnapshots , []byte( account.Key() ) , snapshot )
+		return
+	} )
+	return
+}
+
+// PutSnapshot stores a snapshot for an account the portal just made, until
+// the next sync replaces it.
+func PutSnapshot( store *db.Store , snapshot AccountSnapshot ) ( err error ) {
+	err = store.Write( func( tx *db.Tx ) ( tx_err error ) {
+		tx_err = tx.Put( db.BucketAccountSnapshots , []byte( snapshot.Account.Key() ) , &snapshot )
+		return
+	} )
+	return
+}
+
+// ForgetAccount drops one deleted account's snapshot, and its link through
+// UnlinkAccount's rules when it had one.
+func ForgetAccount( store *db.Store , account Account ) ( err error ) {
+	if unlink_err := UnlinkAccount( store , account ); unlink_err != nil && errors.Is( unlink_err , db.ErrNotFound ) == false {
+		return unlink_err
+	}
+	err = store.Write( func( tx *db.Tx ) ( tx_err error ) {
+		tx_err = tx.Delete( db.BucketAccountSnapshots , []byte( account.Key() ) )
+		return
+	} )
+	return
+}
+
 // ForgetProjectAccounts drops a deleted project's snapshots and links.
 func ForgetProjectAccounts( store *db.Store , project_id uint64 ) ( err error ) {
 	err = ReplaceSnapshots( store , project_id , nil )

@@ -1728,9 +1728,25 @@
                   <label for="directory-search" class="visually-hidden" data-i18n="directory.search_label"></label>
                   <input id="directory-search" class="form-control" type="search" autocomplete="off" data-i18n-attr="placeholder:directory.search_label" />
                 </div>
+                <div class="btn-group btn-group-sm" role="group" data-i18n-attr="aria-label:directory.view_label">
+                  <input type="radio" class="btn-check" name="directory-view" id="directory-view-grid" value="grid" autocomplete="off" />
+                  <label class="btn btn-outline-secondary" for="directory-view-grid"><i class="bi bi-grid-3x3 me-1" aria-hidden="true"></i><span data-i18n="directory.view_grid"></span></label>
+                  <input type="radio" class="btn-check" name="directory-view" id="directory-view-cards" value="cards" autocomplete="off" />
+                  <label class="btn btn-outline-secondary" for="directory-view-cards"><i class="bi bi-card-list me-1" aria-hidden="true"></i><span data-i18n="directory.view_cards"></span></label>
+                </div>
+              </div>
+              <div class="d-flex flex-wrap align-items-center gap-3 mt-2">
                 <div class="form-check form-switch mb-0">
                   <input class="form-check-input" type="checkbox" role="switch" id="directory-show-off" />
                   <label class="form-check-label" for="directory-show-off" data-i18n="directory.show_off"></label>
+                </div>
+                <div class="form-check form-switch mb-0">
+                  <input class="form-check-input" type="checkbox" role="switch" id="directory-idle" />
+                  <label class="form-check-label" for="directory-idle" data-i18n="directory.filter_idle"></label>
+                </div>
+                <div class="form-check form-switch mb-0" id="directory-gaps-holder">
+                  <input class="form-check-input" type="checkbox" role="switch" id="directory-gaps" />
+                  <label class="form-check-label" for="directory-gaps" data-i18n="directory.filter_gaps"></label>
                 </div>
               </div>
               <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3">
@@ -1743,6 +1759,15 @@
           </section>
 
           <div id="directory-stats" class="directory-stats mb-3"></div>
+
+          <div id="directory-grid-holder" class="card directory-grid-card" hidden>
+            <div class="directory-grid-scroll">
+              <table class="directory-grid">
+                <thead id="directory-grid-head"></thead>
+                <tbody id="directory-grid-body"></tbody>
+              </table>
+            </div>
+          </div>
 
           <div id="directory-body" class="directory-layout">
             <section class="card directory-portal">
@@ -1893,6 +1918,21 @@
         </div>
         <div class="modal-footer">
           <a id="shortcuts-list-change" href="/shortcuts" class="btn btn-link" data-i18n="shortcuts.list_change" hidden></a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- The Directory's devices and API keys of one account; see directory.js. -->
+  <div id="directory-info-modal" class="modal fade" tabindex="-1" aria-labelledby="directory-info-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 id="directory-info-title" class="modal-title fs-5"></h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" data-i18n-attr="aria-label:directory.close"></button>
+        </div>
+        <div class="modal-body">
+          <ul id="directory-info-list" class="directory-list"></ul>
         </div>
       </div>
     </div>

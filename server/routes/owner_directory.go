@@ -8,7 +8,6 @@ import (
 	fiber "github.com/gofiber/fiber/v3"
 
 	apidoc "projectportal/server/apidoc"
-	db "projectportal/server/db"
 	logs "projectportal/server/logs"
 	models "projectportal/server/models"
 	portal "projectportal/server/portal"
@@ -73,28 +72,10 @@ type directoryAccountPath struct {
 //         "service account, or an owner the app cannot sign in from the portal; 424 when the app refused, with what it said.",
 // )
 func ( handlers *Handlers ) signInAsAccount( c fiber.Ctx , in *directoryAccountPath ) ( reply *projectLinkReply , err error ) {
-	store , release , err := handlers.acquireInstance( in.IID )
+	target , err := handlers.directoryAccountTarget( in )
 	if err != nil { return }
-	defer release()
-	project , get_err := models.GetProject( store , in.ProjectID )
-	if errors.Is( get_err , db.ErrNotFound ) {
-		err = refuse( fiber.StatusNotFound , "no such app in this instance" )
-		return
-	}
-	if get_err != nil { return nil , get_err }
-	book , err := models.ReadPeople( store )
-	if err != nil { return }
-	snapshot := book.Snapshots[ models.Account{ ProjectID: in.ProjectID , RemoteUserID: in.RemoteUserID }.Key() ]
-	if snapshot == nil {
-		err = refuse( fiber.StatusNotFound , "that account was not there at the last refresh" )
-		return
-	}
-	if snapshot.Portal {
-		err = refuse( fiber.StatusConflict , "that is the portal's own service account: it has no sign-in" ).coded( apidoc.CodeConflict )
-		return
-	}
-	key , refused := handlers.adminKeyOf( project )
-	if refused != nil { return nil , refused }
+	defer target.release()
+	project , snapshot , key := target.project , target.snapshot , target.key
 	ctx , cancel := remoteContext()
 	defer cancel()
 	var link *remote.Link

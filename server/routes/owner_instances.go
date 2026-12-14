@@ -7,6 +7,7 @@ import (
 	log "log"
 	filepath "path/filepath"
 	sort "sort"
+	strings "strings"
 	time "time"
 
 	fiber "github.com/gofiber/fiber/v3"
@@ -18,6 +19,7 @@ import (
 	instances "projectportal/server/instances"
 	logs "projectportal/server/logs"
 	models "projectportal/server/models"
+	remote "projectportal/server/remote"
 	security "projectportal/server/security"
 )
 
@@ -338,7 +340,34 @@ func ( handlers *Handlers ) listInstanceAccounts( c fiber.Ctx , in *instancePath
 
 type directoryAccount struct {
 	personAccount
-	Person string `json:"person,omitempty" jsonschema_description:"The person this account is placed with on the instance's People screen, if any."`
+	Person     string     `json:"person,omitempty" jsonschema_description:"The person this account is placed with on the instance's People screen, if any."`
+	PersonID   uint64     `json:"person_id,omitempty" jsonschema_description:"That person's id, in the instance's people."`
+	LastSeenAt *time.Time `json:"last_seen_at" jsonschema_description:"When it was last seen on any device, or null when the app listed none."`
+}
+
+// directoryUser is one of the instance's own accounts on the Directory.
+type directoryUser struct {
+	userRow
+	PersonID   uint64          `json:"person_id,omitempty" jsonschema_description:"The person it is placed with, in the instance's people."`
+	LastSeenAt *time.Time      `json:"last_seen_at" jsonschema_description:"When it was last seen on any device, or null before the first people-sync."`
+	Devices    []models.Device `json:"devices" jsonschema_description:"Its signed-in devices at the last people-sync."`
+}
+
+func ( directoryUser ) APIName() ( name string ) { name = "DirectoryUser"; return }
+
+// directoryPerson is one of the instance's people.
+type directoryPerson struct {
+	ID          uint64 `json:"id"`
+	DisplayName string `json:"display_name"`
+}
+
+func ( directoryPerson ) APIName() ( name string ) { name = "DirectoryPerson"; return }
+
+// directoryAppCan is what the Directory may offer on an app's accounts.
+type directoryAppCan struct {
+	Viewer bool `json:"viewer" jsonschema_description:"The app has view-only accounts."`
+	Expiry bool `json:"expiry" jsonschema_description:"The app has accounts that expire."`
+	Keys   bool `json:"keys" jsonschema_description:"The portal's key may list and revoke accounts' API keys there."`
 }
 
 func ( directoryAccount ) APIName() ( name string ) { name = "DirectoryAccount"; return }
@@ -349,13 +378,15 @@ type directoryApp struct {
 	Icon        string             `json:"icon,omitempty" jsonschema_description:"The Bootstrap icon name an admin chose for the app."`
 	Color       string             `json:"color,omitempty" jsonschema_description:"The app's color, as #rrggbb."`
 	KeyStatus   string             `json:"key_status" jsonschema_description:"The portal's key for the app in this instance: ok, or invalid, not_admin or missing: why the instance cannot read the app."`
+	Can         directoryAppCan    `json:"can" jsonschema_description:"What the app lets the portal do to its accounts, beyond signing in, switching off, signing out, role and delete."`
 	Accounts    []directoryAccount `json:"accounts" jsonschema_description:"The app's accounts as the instance's last people-sync saw them."`
 }
 
 func ( directoryApp ) APIName() ( name string ) { name = "DirectoryApp"; return }
 
 type instanceDirectoryReply struct {
-	Users    []userRow      `json:"users" jsonschema_description:"The instance's own accounts, its owner seat left out."`
+	Users    []directoryUser   `json:"users" jsonschema_description:"The instance's own accounts, its owner seat left out."`
+	People   []directoryPerson `json:"people" jsonschema_description:"The instance's people, by name: the rows of the Directory's grid."`
 	Apps     []directoryApp `json:"apps" jsonschema_description:"Each app in the instance's catalog, and its accounts."`
 	SyncedAt *time.Time     `json:"synced_at" jsonschema_description:"When the oldest app account was last seen; null before the instance's first people-sync."`
 	Syncing  bool           `json:"syncing" jsonschema_description:"A refresh started from the Directory is still running."`
@@ -375,12 +406,28 @@ func ( handlers *Handlers ) instanceDirectory( c fiber.Ctx , in *instancePath ) 
 	defer release()
 	rows , err := userRowsIn( store , "" )
 	if err != nil { return }
-	reply = &instanceDirectoryReply{ Users: []userRow{} , Apps: []directoryApp{} , Syncing: directorySyncing( in.IID ) }
-	for _ , row := range rows {
-		if row.Kind != models.KindOwner { reply.Users = append( reply.Users , row ) }
-	}
 	book , err := models.ReadPeople( store )
 	if err != nil { return }
+	reply = &instanceDirectoryReply{ Users: []directoryUser{} , People: []directoryPerson{} , Apps: []directoryApp{} , Syncing: directorySyncing( in.IID ) }
+	for _ , row := range rows {
+		if row.Kind == models.KindOwner { continue }
+		entry := directoryUser{ userRow: row , Devices: []models.Device{} }
+		account := models.Account{ ProjectID: models.PortalProject , RemoteUserID: row.ID }
+		if snapshot := book.Snapshots[ account.Key() ]; snapshot != nil {
+			entry.LastSeenAt = snapshot.LastSeen()
+			if snapshot.Devices != nil { entry.Devices = snapshot.Devices }
+		}
+		if link := book.Links[ account.Key() ]; link != nil && book.People[ link.PersonID ] != nil { entry.PersonID = link.PersonID }
+		reply.Users = append( reply.Users , entry )
+	}
+	for _ , person := range book.People {
+		reply.People = append( reply.People , directoryPerson{ ID: person.ID , DisplayName: person.DisplayName } )
+	}
+	sort.Slice( reply.People , func( a int , b int ) bool {
+		first , second := strings.ToLower( reply.People[ a ].DisplayName ) , strings.ToLower( reply.People[ b ].DisplayName )
+		if first != second { return first < second }
+		return reply.People[ a ].ID < reply.People[ b ].ID
+	} )
 	names , err := handlers.projectNamesIn( store )
 	if err != nil { return }
 	projects , err := models.ListProjects( store )
@@ -396,13 +443,20 @@ func ( handlers *Handlers ) instanceDirectory( c fiber.Ctx , in *instancePath ) 
 		}
 	}
 	for _ , project := range projects {
-		app := directoryApp{ ProjectID: project.ID , ProjectName: project.Name , Icon: project.Icon , Color: project.Color , KeyStatus: project.KeyStatus , Accounts: []directoryAccount{} }
+		app := directoryApp{ ProjectID: project.ID , ProjectName: project.Name , Icon: project.Icon , Color: project.Color , KeyStatus: project.KeyStatus , Accounts: []directoryAccount{} ,
+			Can: directoryAppCan{
+				Viewer: remote.Has( project.Capabilities , remote.CapViewerRole ) ,
+				Expiry: remote.Has( project.Capabilities , remote.CapAccountExpiry ) ,
+				Keys:   remote.Has( project.Capabilities , remote.CapKeyMinting ) && mintingBlocked( project ) == false ,
+			} ,
+		}
 		accounts := by_project[ project.ID ]
 		sort.Slice( accounts , func( a int , b int ) bool { return accounts[ a ].RemoteUserID < accounts[ b ].RemoteUserID } )
 		for _ , account := range accounts {
 			entry := directoryAccount{ personAccount: accountRow( book , names , account ) }
+			if snapshot := book.Snapshots[ account.Key() ]; snapshot != nil { entry.LastSeenAt = snapshot.LastSeen() }
 			if link := book.Links[ account.Key() ]; link != nil {
-				if person := book.People[ link.PersonID ]; person != nil { entry.Person = person.DisplayName }
+				if person := book.People[ link.PersonID ]; person != nil { entry.Person , entry.PersonID = person.DisplayName , person.ID }
 			}
 			app.Accounts = append( app.Accounts , entry )
 		}

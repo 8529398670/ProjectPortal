@@ -2,14 +2,22 @@
 // only (the server answers anyone else with a 404). Instances.init calls
 // Directory.init for that session.
 //
-// One instance at a time: its own accounts, and each app's accounts from that
-// instance's last people-sync (GET /api/owner/instances/{iid}/directory).
+// One instance at a time: its own accounts, its people, and each app's
+// accounts from that instance's last people-sync
+// (GET /api/owner/instances/{iid}/directory). Two views of it: a grid with a
+// row per person and a column per app, and the older cards, one per app.
+// Every account has the same menu in both: log in as it, copy a login link,
+// its devices and API keys, and the changes the instance's key for that app
+// may make (role, expiry, switch off, sign out everywhere, delete), plus which
+// person it belongs to. In the grid, Show gaps puts a + where a person has no
+// account on an app, which makes one and copies its login link.
+//
 // Refresh now runs that instance's people-sync in the background and polls
-// until it is done; Log in on an app account opens the app in a new tab,
-// signed in as that account (a portal account's too). Switched-off, expired and service accounts are
-// hidden until the switch shows them; the search narrows every list at once.
+// until it is done. Switched-off, expired and service accounts are hidden
+// until the switch shows them; the search narrows everything at once.
 const Directory = {
   storageKey: "directory-instance",
+  viewKey: "directory-view",
   instances: [],
   iid: null,
   data: null,
@@ -17,12 +25,23 @@ const Directory = {
   loading: 0,
   // The pending poll while a refresh runs.
   pollTimer: null,
+  // The grid's order: name (people first, then unplaced) or last active.
+  sort: { key: "name" , dir: 1 },
+  idleDays: 90,
 
   init() {
     Dom.show( Dom.get( "directory-panel" ) , true );
     this.iid = sessionStorage.getItem( this.storageKey );
     Dom.typed( Dom.get( "directory-search" ) , () => this.render() , 150 );
-    Dom.get( "directory-show-off" ).addEventListener( "change" , () => this.render() );
+    [ "directory-show-off" , "directory-idle" , "directory-gaps" ].forEach( ( id ) => {
+      Dom.get( id ).addEventListener( "change" , () => this.render() );
+    } );
+    const view = localStorage.getItem( this.viewKey ) === "cards" ? "cards" : "grid";
+    Dom.get( "directory-view-" + view ).checked = true;
+    Dom.all( "input[name='directory-view']" ).forEach( ( input ) => input.addEventListener( "change" , () => {
+      localStorage.setItem( this.viewKey , this.view() );
+      this.render();
+    } ) );
     Dom.get( "directory-refresh" ).addEventListener( "click" , () => this.refresh() );
     window.addEventListener( "nav" , () => {
       if ( Nav.current() === "directory" ) this.load();
@@ -110,26 +129,6 @@ const Directory = {
     Dom.text( button.querySelector( "span" ) , I18n.get( busy ? "directory.refreshing" : "directory.refresh" ) );
   },
 
-  // The tab is opened before the await, or the browser takes it for a popup.
-  async signIn( app , account , name ) {
-    const tab = window.open( "about:blank" , "_blank" );
-    try {
-      const answer = app
-        ? await Api.signInAsAccount( this.iid , app.project_id , account.remote_user_id )
-        : await Api.signInAsPortalUser( this.iid , account.id );
-      if ( tab ) {
-        tab.opener = null;
-        // A portal account's link is a path here: made whole before the blank tab reads it.
-        tab.location.href = new URL( answer.login_url , window.location.href ).href;
-      } else {
-        window.location.assign( answer.login_url );
-      }
-    } catch ( error ) {
-      if ( tab ) tab.close();
-      App.showError( error.message );
-    }
-  },
-
   async pick( iid ) {
     if ( iid === this.iid ) return;
     this.choose( iid );
@@ -158,7 +157,346 @@ const Directory = {
     } ) );
   },
 
+  // --- one account ----------------------------------------------------------
+  //
+  // An entry is { app , account }: app is null for one of the instance's own
+  // accounts, whose id is account.id rather than account.remote_user_id.
+
+  entryName( entry ) {
+    return entry.account.display_name || "#" + this.entryId( entry );
+  },
+
+  entryId( entry ) {
+    return entry.app ? entry.account.remote_user_id : entry.account.id;
+  },
+
+  entryProject( entry ) {
+    return entry.app ? entry.app.project_id : 0;
+  },
+
+  entryApp( entry ) {
+    return entry.app ? entry.app.project_name : I18n.get( "directory.col_portal" );
+  },
+
+  // A string from language.yaml with the entry's names put in.
+  say( key , entry , extra ) {
+    const values = Object.assign( { name: entry ? this.entryName( entry ) : "" , app: entry ? this.entryApp( entry ) : "" } , extra || {} );
+    return I18n.get( key ).replace( /\{(\w+)\}/g , ( whole , field ) => ( field in values ? String( values[ field ] ) : whole ) );
+  },
+
+  // An account the portal can sign in as: a person's, not switched off, and
+  // for an app account, on an app whose key works.
+  mayLogIn( app , account ) {
+    if ( account.disabled || account.expired || account.kind === "service" ) return false;
+    return app ? app.key_status === "ok" && !account.portal : account.kind !== "owner";
+  },
+
+  // An app account the portal's key may change: not the app's owner, not a
+  // service account, on an app whose key works.
+  mayChange( entry ) {
+    const account = entry.account;
+    return Boolean( entry.app ) && entry.app.key_status === "ok" && !account.owner && !account.portal && account.kind !== "service";
+  },
+
+  async loginLink( entry ) {
+    const answer = entry.app
+      ? await Api.signInAsAccount( this.iid , entry.app.project_id , entry.account.remote_user_id )
+      : await Api.signInAsPortalUser( this.iid , entry.account.id );
+    // A portal account's link is a path here: made whole first.
+    return new URL( answer.login_url , window.location.href ).href;
+  },
+
+  // The tab is opened before the await, or the browser takes it for a popup.
+  async signIn( entry ) {
+    const tab = window.open( "about:blank" , "_blank" );
+    try {
+      const url = await this.loginLink( entry );
+      if ( tab ) {
+        tab.opener = null;
+        tab.location.href = url;
+      } else {
+        window.location.assign( url );
+      }
+    } catch ( error ) {
+      if ( tab ) tab.close();
+      App.showError( error.message );
+    }
+  },
+
+  // The clipboard may refuse a write that comes long after the click (Safari
+  // does); then the toast's Copy is a fresh click that it takes.
+  async copy( url ) {
+    try {
+      await navigator.clipboard.writeText( url );
+      Dom.toast( I18n.get( "directory.link_copied" ) , "ok" );
+    } catch ( error ) {
+      Dom.toast( I18n.get( "directory.link_ready" ) , "ok" , {
+        text: I18n.get( "ui.copy" ),
+        run: () => navigator.clipboard.writeText( url ).then(
+          () => Dom.toast( I18n.get( "ui.copied" ) , "ok" ),
+          ( copyError ) => App.showError( copyError.message ) ),
+      } );
+    }
+  },
+
+  async copyLink( entry ) {
+    try {
+      await this.copy( await this.loginLink( entry ) );
+    } catch ( error ) {
+      App.showError( error.message );
+    }
+  },
+
+  // Runs one change, says it worked, and reads the directory again.
+  async act( work , message ) {
+    try {
+      await work();
+    } catch ( error ) {
+      App.showError( error.message );
+      return;
+    }
+    if ( message ) Dom.toast( message , "ok" );
+    try {
+      await this.fetch();
+    } catch ( error ) {
+      App.showError( error.message );
+    }
+  },
+
+  setRole( entry , role ) {
+    const where = [ this.iid , entry.app.project_id , entry.account.remote_user_id ];
+    return this.act( () => Api.setDirectoryRole( ...where , role ) ,
+      this.say( "directory.role_changed" , entry , { role: I18n.get( "directory.role_" + role ) || role } ) );
+  },
+
+  async switchOff( entry , off ) {
+    if ( off && !( await Dom.confirm( this.say( "directory.off_confirm" , entry ) ) ) ) return;
+    return this.act( () => Api.setDirectoryDisabled( this.iid , entry.app.project_id , entry.account.remote_user_id , off ) ,
+      this.say( off ? "directory.switched_off" : "directory.switched_on" , entry ) );
+  },
+
+  async revoke( entry ) {
+    if ( !( await Dom.confirm( this.say( "directory.revoke_confirm" , entry ) ) ) ) return;
+    return this.act( () => Api.revokeDirectoryAccess( this.iid , entry.app.project_id , entry.account.remote_user_id ) ,
+      this.say( "directory.revoked" , entry ) );
+  },
+
+  async remove( entry ) {
+    if ( !( await Dom.confirm( this.say( "directory.delete_confirm" , entry ) ) ) ) return;
+    return this.act( () => Api.deleteDirectoryAccount( this.iid , entry.app.project_id , entry.account.remote_user_id ) ,
+      this.say( "directory.deleted" , entry ) );
+  },
+
+  async expiry( entry ) {
+    const options = [ 0 , 7 , 30 , 90 , 365 ].map( ( days ) => ( {
+      value: String( days ),
+      label: days ? I18n.get( "directory.expiry_days" ).replace( "{count}" , String( days ) ) : I18n.get( "directory.expiry_never" ),
+    } ) );
+    const saved = await Dom.form( {
+      title: this.say( "directory.expiry_title" , entry ),
+      submit: I18n.get( "directory.expiry_save" ),
+      fields: [ { name: "days" , label: I18n.get( "directory.expiry_field" ) , type: "select" , options: options , value: "0" } ],
+      save: ( values ) => Api.setDirectoryExpiry( this.iid , entry.app.project_id , entry.account.remote_user_id , Number( values.days ) ),
+    } );
+    if ( saved ) await this.act( () => null , this.say( "directory.expiry_set" , entry ) );
+  },
+
+  async place( entry ) {
+    const people = ( this.data.people || [] ).map( ( person ) => ( { value: String( person.id ) , label: person.display_name } ) );
+    people.push( { value: "new" , label: I18n.get( "directory.place_new" ) } );
+    const current = entry.account.person_id ? String( entry.account.person_id ) : people[ 0 ].value;
+    const placed = await Dom.form( {
+      title: this.say( "directory.place_title" , entry ),
+      submit: I18n.get( "directory.place_save" ),
+      fields: [
+        { name: "person" , label: I18n.get( "directory.place_person" ) , type: "select" , options: people , value: current },
+        { name: "name" , label: I18n.get( "directory.place_new_name" ) , maxLength: 80 , value: this.entryName( entry ) , help: I18n.get( "directory.place_new_help" ) },
+      ],
+      save: ( values ) => Api.placeDirectoryAccount( this.iid , this.entryProject( entry ) , this.entryId( entry ) ,
+        values.person === "new" ? 0 : Number( values.person ) , values.name ),
+    } );
+    if ( placed && placed.person ) await this.act( () => null , this.say( "directory.placed" , entry , { person: placed.person.display_name } ) );
+  },
+
+  // A new account on app for person, then its login link to hand them.
+  async add( person , app ) {
+    const roles = [ "user" , "admin" ].concat( app.can && app.can.viewer ? [ "viewer" ] : [] )
+      .map( ( role ) => ( { value: role , label: I18n.get( "directory.role_" + role ) } ) );
+    const names = { person: person.display_name , app: app.project_name };
+    const made = await Dom.form( {
+      title: this.say( "directory.add_title" , null , names ),
+      submit: I18n.get( "directory.add_save" ),
+      fields: [ { name: "role" , label: I18n.get( "directory.add_role" ) , type: "select" , options: roles , value: "user" } ],
+      save: ( values ) => Api.createDirectoryAccount( this.iid , app.project_id , person.id , values.role ),
+    } );
+    if ( !made || !made.login_url ) return;
+    await this.act( () => null , this.say( "directory.added" , null , names ) );
+    await this.copy( made.login_url );
+  },
+
+  // --- the devices and keys dialog ----------------------------------------
+
+  showInfo( title , items ) {
+    Dom.text( Dom.get( "directory-info-title" ) , title );
+    Dom.swap( Dom.get( "directory-info-list" ) , ...items );
+    bootstrap.Modal.getOrCreateInstance( Dom.get( "directory-info-modal" ) ).show();
+  },
+
+  infoRow( name , sub , tags ) {
+    return Dom.el( "li" , { class: "directory-row" , children: [
+      Dom.el( "div" , { class: "directory-row-main min-w-0" , children: [
+        Dom.el( "div" , { class: "directory-row-name text-truncate" , text: name } ),
+        sub.length ? Dom.el( "div" , { class: "directory-row-sub" , children: sub } ) : null,
+      ].filter( Boolean ) } ),
+      tags.length ? Dom.el( "div" , { class: "directory-row-tags" , children: tags } ) : null,
+    ].filter( Boolean ) } );
+  },
+
+  devices( entry ) {
+    const account = entry.account;
+    const listed = !entry.app || account.devices_listed;
+    const devices = ( account.devices || [] ).slice().sort( ( a , b ) => this.seenOf( b ) - this.seenOf( a ) );
+    const none = ( key ) => [ Dom.el( "li" , { class: "directory-none" , text: I18n.get( key ) } ) ];
+    this.showInfo( this.say( "directory.devices_title" , entry ) , !listed ? none( "directory.devices_unknown" )
+      : !devices.length ? none( "directory.devices_none" )
+        : devices.map( ( device ) => {
+          const sub = [];
+          if ( device.ip ) sub.push( Dom.el( "span" , { text: device.ip } ) );
+          const seen = this.seenOf( device );
+          if ( seen ) sub.push( Dom.el( "span" , { text: I18n.get( "directory.device_seen" ).replace( "{when}" , () => Dom.ago( new Date( seen ) ) ) } ) );
+          return this.infoRow( device.label || device.user_agent || I18n.get( "directory.device_unnamed" ) , sub , [] );
+        } ) );
+  },
+
+  seenOf( device ) {
+    return Math.max( Date.parse( device.created_at || "" ) || 0 , Date.parse( device.last_seen_at || "" ) || 0 );
+  },
+
+  async keys( entry ) {
+    const where = [ this.iid , entry.app.project_id , entry.account.remote_user_id ];
+    let answer;
+    try {
+      answer = await Api.directoryKeys( ...where );
+    } catch ( error ) {
+      App.showError( error.message );
+      return;
+    }
+    const keys = answer.keys || [];
+    this.showInfo( this.say( "directory.keys_title" , entry ) , !keys.length
+      ? [ Dom.el( "li" , { class: "directory-none" , text: I18n.get( "directory.keys_none" ) } ) ]
+      : keys.map( ( key ) => {
+        const sub = [ Dom.el( "span" , { text: key.last_used_at
+          ? I18n.get( "directory.key_used" ).replace( "{when}" , () => Dom.ago( new Date( key.last_used_at ) ) )
+          : I18n.get( "directory.key_unused" ) } ) ];
+        const tags = [ Dom.el( "span" , { class: "directory-role directory-role-" + ( key.role === "admin" ? "admin" : "user" ) , text: I18n.get( "directory.role_" + key.role ) || key.role } ) ];
+        if ( key.revoked ) tags.push( Dom.el( "span" , { class: "directory-state is-off" , text: I18n.get( "directory.key_revoked_state" ) } ) );
+        else if ( key.expired ) tags.push( Dom.el( "span" , { class: "directory-state is-expired" , text: I18n.get( "directory.key_expired" ) } ) );
+        else {
+          tags.push( Dom.el( "button" , {
+            class: "btn btn-sm btn-outline-danger directory-login",
+            attrs: { type: "button" },
+            text: I18n.get( "directory.key_revoke" ),
+            on: { click: async () => {
+              if ( !( await Dom.confirm( I18n.get( "directory.key_revoke_confirm" ).replace( "{key}" , () => key.name ) ) ) ) return;
+              try {
+                await Api.revokeDirectoryKey( ...where , key.id );
+                Dom.toast( I18n.get( "directory.key_revoked" ) , "ok" );
+                await this.keys( entry );
+              } catch ( error ) {
+                App.showError( error.message );
+              }
+            } },
+          } ) );
+        }
+        return this.infoRow( key.name , sub , tags );
+      } ) );
+  },
+
+  // --- the menu ---------------------------------------------------------------
+
+  // A toggle with its menu beside it, filled in each time it opens, so it is
+  // never stale and a grid of hundreds of chips builds no menus up front.
+  withMenu( toggle , entry ) {
+    const list = Dom.el( "ul" , { class: "dropdown-menu directory-menu" } );
+    const holder = Dom.el( "span" , { class: "dropdown d-inline-block" , children: [ toggle , list ] } );
+    toggle.setAttribute( "aria-expanded" , "false" );
+    toggle.setAttribute( "aria-haspopup" , "true" );
+    toggle.setAttribute( "data-no-track" , "" );
+    // Bootstrap's own click handler (on the document, so after this one)
+    // opens it, and closes it on a click elsewhere; this only makes it first,
+    // with the fixed strategy that lets it out of the grid's scroll box.
+    toggle.setAttribute( "data-bs-toggle" , "dropdown" );
+    let menu = null;
+    toggle.addEventListener( "click" , () => {
+      if ( menu ) return;
+      menu = new bootstrap.Dropdown( toggle , { popperConfig: { strategy: "fixed" } } );
+      toggle.addEventListener( "show.bs.dropdown" , () => Dom.swap( list , ...this.menuItems( entry ) ) );
+    } );
+    // Closed before the item's own click: see Dom.rowMenu.
+    list.addEventListener( "click" , ( event ) => {
+      if ( !event.target.closest( "button" ) ) return;
+      if ( menu ) menu.hide();
+      toggle.focus( { preventScroll: true } );
+    } , true );
+    return holder;
+  },
+
+  menuItems( entry ) {
+    const account = entry.account;
+    const app = entry.app;
+    const item = ( icon , key , run , options ) => {
+      const settings = options || {};
+      const button = Dom.el( "button" , {
+        class: "dropdown-item" + ( settings.danger ? " text-danger" : "" ),
+        attrs: { type: "button" },
+        children: [
+          Dom.el( "i" , { class: "bi bi-" + icon + " me-2" , attrs: { "aria-hidden": "true" } } ),
+          Dom.el( "span" , { text: I18n.get( key ) } ),
+        ],
+        on: { click: run },
+      } );
+      if ( settings.current ) {
+        button.classList.add( "active" );
+        button.setAttribute( "aria-current" , "true" );
+      }
+      return Dom.el( "li" , { children: [ button ] } );
+    };
+    const divider = () => Dom.el( "li" , { children: [ Dom.el( "hr" , { class: "dropdown-divider" } ) ] } );
+    const header = ( text ) => Dom.el( "li" , { children: [ Dom.el( "h6" , { class: "dropdown-header text-truncate" , text: text } ) ] } );
+
+    const items = [ header( this.entryName( entry ) + " · " + this.entryApp( entry ) ) ];
+    if ( this.mayLogIn( app , account ) ) {
+      items.push( item( "box-arrow-in-right" , "directory.menu_login" , () => this.signIn( entry ) ) );
+      items.push( item( "link-45deg" , "directory.menu_copy_link" , () => this.copyLink( entry ) ) );
+    }
+    if ( account.kind !== "service" && !account.portal ) items.push( item( "laptop" , "directory.menu_devices" , () => this.devices( entry ) ) );
+    const changes = this.mayChange( entry );
+    if ( changes && app.can && app.can.keys ) items.push( item( "key" , "directory.menu_keys" , () => this.keys( entry ) ) );
+    if ( changes ) {
+      items.push( divider() , header( I18n.get( "directory.menu_role" ) ) );
+      [ "admin" , "user" ].concat( app.can && app.can.viewer ? [ "viewer" ] : [] ).forEach( ( role ) => {
+        const current = account.role === role;
+        items.push( item( current ? "check2" : "dot" , "directory.role_" + role , current ? () => null : () => this.setRole( entry , role ) , { current: current } ) );
+      } );
+      items.push( divider() );
+      if ( app.can && app.can.expiry ) items.push( item( "hourglass-split" , "directory.menu_expiry" , () => this.expiry( entry ) ) );
+      items.push( account.disabled
+        ? item( "toggle-on" , "directory.menu_on" , () => this.switchOff( entry , false ) )
+        : item( "toggle-off" , "directory.menu_off" , () => this.switchOff( entry , true ) ) );
+      items.push( item( "door-closed" , "directory.menu_revoke" , () => this.revoke( entry ) ) );
+    }
+    if ( account.kind !== "service" && !account.portal && account.kind !== "owner" ) {
+      items.push( divider() , item( "person-plus" , account.person_id ? "directory.menu_move" : "directory.menu_place" , () => this.place( entry ) ) );
+    }
+    if ( changes ) items.push( divider() , item( "trash" , "directory.menu_delete" , () => this.remove( entry ) , { danger: true } ) );
+    return items;
+  },
+
   // --- what is shown -------------------------------------------------------
+
+  view() {
+    return Dom.get( "directory-view-cards" ).checked ? "cards" : "grid";
+  },
 
   query() {
     return Dom.get( "directory-search" ).value.trim().toLowerCase();
@@ -184,26 +522,35 @@ const Directory = {
     return accounts.filter( ( account ) => ( showOff || !this.quiet( account ) ) && this.matches( account , query ) );
   },
 
+  // Last seen, as a time, or 0 when never or unknown.
+  lastSeen( account ) {
+    return Date.parse( account.last_seen_at || "" ) || 0;
+  },
+
   render() {
     const data = this.data;
     this.renderRefresh();
     const body = Dom.get( "directory-body" );
+    const grid = Dom.get( "directory-grid-holder" );
     const empty = Dom.get( "directory-empty" );
+    const cards = this.view() === "cards";
+    Dom.show( Dom.get( "directory-gaps-holder" ) , !cards );
     if ( !data ) {
       Dom.show( body , false );
+      Dom.show( grid , false );
       Dom.clear( Dom.get( "directory-stats" ) );
       Dom.text( Dom.get( "directory-synced" ) , "" );
       Dom.text( empty , I18n.get( "directory.no_instances" ) );
       Dom.show( empty , true );
       return;
     }
-    Dom.show( body , true );
+    Dom.show( body , cards );
+    Dom.show( grid , !cards );
     Dom.show( empty , false );
     Dom.text( Dom.get( "directory-synced" ) , data.synced_at
       ? I18n.get( "directory.synced" ).replace( "{when}" , () => Dom.ago( new Date( data.synced_at ) ) )
       : I18n.get( "directory.never_synced" ) );
 
-    const query = this.query();
     const people = data.users.filter( ( user ) => !this.quiet( user ) );
     const appAccounts = data.apps.flatMap( ( app ) => app.accounts ).filter( ( account ) => !this.quiet( account ) );
     this.renderStats( [
@@ -212,7 +559,179 @@ const Directory = {
       { icon: "bi-person-badge" , value: appAccounts.length , label: "directory.stat_app_accounts" },
       { icon: "bi-question-circle" , value: appAccounts.filter( ( account ) => !account.person ).length , label: "directory.stat_unplaced" },
     ] );
+    if ( cards ) this.renderCards();
+    else this.renderGrid();
+  },
 
+  // --- the grid --------------------------------------------------------------
+
+  // One row per person, then one per account placed with nobody. A row's
+  // cells map a column (0 for the portal, else the app's project id) to its
+  // entries there.
+  gridRows() {
+    const data = this.data;
+    const query = this.query();
+    const showOff = this.showOff();
+    const gaps = Dom.get( "directory-gaps" ).checked;
+    const idleOnly = Dom.get( "directory-idle" ).checked;
+    const idleBefore = Date.now() - this.idleDays * 86400000;
+    const byPerson = new Map();
+    const rows = [];
+    ( data.people || [] ).forEach( ( person ) => {
+      const row = { key: "p" + person.id , person: person , name: person.display_name , cells: new Map() };
+      byPerson.set( person.id , row );
+      rows.push( row );
+    } );
+    const add = ( entry ) => {
+      if ( !showOff && this.quiet( entry.account ) ) return;
+      let row = entry.account.person_id ? byPerson.get( entry.account.person_id ) : null;
+      if ( !row ) {
+        row = { key: "a" + this.entryProject( entry ) + ":" + this.entryId( entry ) , person: null , name: this.entryName( entry ) , cells: new Map() };
+        rows.push( row );
+      }
+      const column = this.entryProject( entry );
+      if ( !row.cells.has( column ) ) row.cells.set( column , [] );
+      row.cells.get( column ).push( entry );
+    };
+    data.users.forEach( ( user ) => add( { app: null , account: user } ) );
+    data.apps.forEach( ( app ) => app.accounts.forEach( ( account ) => add( { app: app , account: account } ) ) );
+
+    return rows.filter( ( row ) => {
+      const entries = [ ...row.cells.values() ].flat();
+      row.seen = Math.max( 0 , ...entries.map( ( entry ) => this.lastSeen( entry.account ) ) );
+      // Idle only where some account could say otherwise: an app that lists
+      // no devices knows nothing either way.
+      row.knows = entries.some( ( entry ) => !entry.app || entry.account.devices_listed );
+      row.idle = row.knows && row.seen < idleBefore;
+      if ( !entries.length && !( gaps || showOff ) ) return false;
+      if ( idleOnly && !row.idle ) return false;
+      if ( !query ) return true;
+      return row.name.toLowerCase().includes( query ) || entries.some( ( entry ) => this.matches( entry.account , query ) );
+    } ).sort( ( a , b ) => {
+      if ( this.sort.key === "seen" ) {
+        const order = ( b.seen - a.seen ) * this.sort.dir;
+        if ( order ) return order;
+      }
+      if ( !a.person !== !b.person ) return a.person ? -1 : 1;
+      return a.name.localeCompare( b.name , undefined , { sensitivity: "base" } ) * ( this.sort.key === "name" ? this.sort.dir : 1 );
+    } );
+  },
+
+  sortButton( key , label ) {
+    const on = this.sort.key === key;
+    return Dom.el( "button" , {
+      class: "directory-grid-sort",
+      attrs: { type: "button" , "aria-pressed": on ? "true" : "false" },
+      children: [
+        Dom.el( "span" , { text: label } ),
+        on ? Dom.el( "i" , { class: "bi ms-1 bi-chevron-" + ( this.sort.dir > 0 ? "up" : "down" ) , attrs: { "aria-hidden": "true" } } ) : null,
+      ].filter( Boolean ),
+      on: { click: () => {
+        this.sort = on ? { key: key , dir: -this.sort.dir } : { key: key , dir: 1 };
+        this.renderGrid();
+      } },
+    } );
+  },
+
+  appIcon( app ) {
+    const icon = Dom.el( "span" , { class: "directory-app-icon" , children: [
+      Dom.el( "i" , { class: "bi bi-" + ( /^[a-z0-9-]+$/.test( app.icon || "" ) ? app.icon : "app-indicator" ) , attrs: { "aria-hidden": "true" } } ),
+    ] } );
+    if ( /^#[0-9a-fA-F]{6}$/.test( app.color || "" ) ) icon.style.setProperty( "--project-color" , app.color );
+    return icon;
+  },
+
+  renderGrid() {
+    const data = this.data;
+    const gaps = Dom.get( "directory-gaps" ).checked;
+    const columnHead = ( icon , name , problem ) => Dom.el( "th" , { attrs: { scope: "col" , title: name } , children: [
+      Dom.el( "div" , { class: "directory-col-head" , children: [
+        icon,
+        Dom.el( "span" , { class: "directory-col-name" , children: [
+          problem ? Dom.el( "i" , { class: "bi bi-exclamation-triangle-fill directory-col-warn me-1" , attrs: { "aria-hidden": "true" , title: I18n.get( "directory.key_problem" ) } } ) : null,
+          Dom.el( "span" , { text: name } ),
+        ].filter( Boolean ) } ),
+      ] } ),
+    ] } );
+    const portalIcon = Dom.el( "span" , { class: "directory-app-icon directory-portal-icon" , children: [
+      Dom.el( "i" , { class: "bi bi-door-open" , attrs: { "aria-hidden": "true" } } ),
+    ] } );
+    Dom.swap( Dom.get( "directory-grid-head" ) , Dom.el( "tr" , { children: [
+      Dom.el( "th" , { attrs: { scope: "col" } , children: [ this.sortButton( "name" , I18n.get( "directory.col_person" ) ) ] } ),
+      columnHead( portalIcon , I18n.get( "directory.col_portal" ) , false ),
+      ...data.apps.map( ( app ) => columnHead( this.appIcon( app ) , app.project_name , app.key_status && app.key_status !== "ok" ) ),
+      Dom.el( "th" , { attrs: { scope: "col" } , children: [ this.sortButton( "seen" , I18n.get( "directory.col_last_active" ) ) ] } ),
+    ] } ) );
+
+    const rows = this.gridRows();
+    const columns = [ null , ...data.apps ];
+    const body = Dom.get( "directory-grid-body" );
+    if ( !rows.length ) {
+      Dom.swap( body , Dom.el( "tr" , { children: [ Dom.el( "td" , {
+        class: "directory-none",
+        attrs: { colspan: String( columns.length + 2 ) },
+        text: I18n.get( this.query() ? "directory.none_match" : "directory.none_here" ),
+      } ) ] } ) );
+      return;
+    }
+    Dom.swap( body , ...rows.map( ( row ) => Dom.el( "tr" , {
+      class: row.person ? "" : "is-unplaced",
+      attrs: { "data-key": row.key },
+      children: [
+        Dom.el( "th" , { attrs: { scope: "row" } , children: [ Dom.el( "div" , { class: "directory-grid-person" , children: [
+          this.avatar( row.name ),
+          Dom.el( "div" , { class: "min-w-0" , children: [
+            Dom.el( "div" , { class: "directory-grid-person-name text-truncate" , text: row.name } ),
+            row.person ? null : Dom.el( "div" , { class: "directory-grid-person-sub" , text: I18n.get( "directory.unplaced" ) } ),
+          ].filter( Boolean ) } ),
+        ] } ) ] } ),
+        ...columns.map( ( app ) => this.gridCell( row , app , gaps ) ),
+        Dom.el( "td" , { children: [ row.seen
+          ? Dom.el( "span" , { class: "directory-seen" + ( row.idle ? " is-idle" : "" ) , children: [ Dom.when( new Date( row.seen ).toISOString() ) ] } )
+          : Dom.el( "span" , { class: "directory-seen" + ( row.idle ? " is-idle" : "" ) , text: I18n.get( "directory.never_seen" ) } ) ] } ),
+      ],
+    } ) ) );
+  },
+
+  gridCell( row , app , gaps ) {
+    const entries = row.cells.get( app ? app.project_id : 0 ) || [];
+    if ( entries.length ) {
+      return Dom.el( "td" , { children: [ Dom.el( "div" , { class: "directory-cell" , children: entries.map( ( entry ) => this.chip( entry ) ) } ) ] } );
+    }
+    if ( gaps && row.person && app && app.key_status === "ok" ) {
+      const label = I18n.get( "directory.add_button" ).replace( "{person}" , () => row.person.display_name ).replace( "{app}" , () => app.project_name );
+      return Dom.el( "td" , { children: [ Dom.el( "button" , {
+        class: "directory-gap-add",
+        attrs: { type: "button" , title: label , "aria-label": label },
+        children: [ Dom.el( "i" , { class: "bi bi-plus" , attrs: { "aria-hidden": "true" } } ) ],
+        on: { click: () => this.add( row.person , app ) },
+      } ) ] } );
+    }
+    return Dom.el( "td" , { children: [ Dom.el( "span" , { class: "directory-empty-cell" , attrs: { "aria-hidden": "true" } , text: "·" } ) ] } );
+  },
+
+  // An account in a grid cell: its role, struck through when off, and its
+  // menu on a click.
+  chip( entry ) {
+    const account = entry.account;
+    const states = [ this.roleText( account ) ];
+    if ( account.expired ) states.push( I18n.get( "directory.expired" ) );
+    else if ( account.disabled ) states.push( I18n.get( "directory.off" ) );
+    const title = this.entryName( entry ) + " · " + states.join( " · " );
+    const toggle = Dom.el( "button" , {
+      class: "directory-role directory-chip directory-role-" + this.roleTone( account ) + ( account.expired ? " is-expired" : account.disabled ? " is-off" : "" ),
+      attrs: { type: "button" , title: title , "aria-label": this.say( "directory.menu_label" , entry ) + ": " + states.join( ", " ) },
+      text: this.roleText( account ),
+    } );
+    return this.withMenu( toggle , entry );
+  },
+
+  // --- the cards -------------------------------------------------------------
+
+  renderCards() {
+    const data = this.data;
+    const query = this.query();
+    const people = data.users.filter( ( user ) => !this.quiet( user ) );
     const portal = this.visible( data.users , query );
     Dom.text( Dom.get( "directory-portal-count" ) , this.count( people.length ) );
     Dom.swap( Dom.get( "directory-portal-list" ) , ...this.rows( portal , query , null ) );
@@ -228,8 +747,8 @@ const Directory = {
     Dom.swap( Dom.get( "directory-stats" ) , ...stats.map( ( stat ) => Dom.el( "div" , { class: "directory-stat" , children: [
       Dom.el( "i" , { class: "bi " + stat.icon , attrs: { "aria-hidden": "true" } } ),
       Dom.el( "div" , { children: [
-        Dom.el( "div" , { class: "directory-stat-value" , text: String( stat.value ) } ),
-        Dom.el( "div" , { class: "directory-stat-label" , text: I18n.get( stat.label ) } ),
+        Dom.el( "span" , { class: "directory-stat-value" , text: String( stat.value ) } ),
+        Dom.el( "span" , { class: "directory-stat-label" , text: I18n.get( stat.label ) } ),
       ] } ),
     ] } ) ) );
   },
@@ -247,7 +766,8 @@ const Directory = {
   },
 
   row( account , app ) {
-    const name = account.display_name || "#" + account.remote_user_id;
+    const entry = { app: app , account: account };
+    const name = this.entryName( entry );
     const off = account.disabled || account.expired;
     const subtitle = [];
     if ( account.username ) subtitle.push( Dom.el( "span" , { text: account.username } ) );
@@ -258,7 +778,9 @@ const Directory = {
         children: [ Dom.el( "i" , { class: "bi bi-link-45deg" , attrs: { "aria-hidden": "true" } } ) , Dom.el( "span" , { text: account.person } ) ],
       } ) );
     }
-    return Dom.el( "li" , { class: "directory-row" + ( off ? " is-off" : "" ) , children: [
+    if ( account.last_seen_at ) subtitle.push( Dom.el( "span" , { children: [ Dom.when( account.last_seen_at ) ] } ) );
+    const menuLabel = this.say( "directory.menu_label" , entry );
+    return Dom.el( "li" , { class: "directory-row" + ( off ? " is-off" : "" ) , attrs: { "data-key": this.entryProject( entry ) + ":" + this.entryId( entry ) } , children: [
       this.avatar( name ),
       Dom.el( "div" , { class: "directory-row-main min-w-0" , children: [
         Dom.el( "div" , { class: "directory-row-name text-truncate" , text: name } ),
@@ -277,16 +799,14 @@ const Directory = {
           Dom.el( "i" , { class: "bi bi-box-arrow-in-right me-1" , attrs: { "aria-hidden": "true" } } ),
           Dom.el( "span" , { text: I18n.get( "directory.login_button" ) } ),
         ],
-        on: { click: () => this.signIn( app , account , name ) },
+        on: { click: () => this.signIn( entry ) },
       } ) : null,
+      this.withMenu( Dom.el( "button" , {
+        class: "btn btn-sm btn-outline-secondary directory-menu-toggle",
+        attrs: { type: "button" , title: menuLabel , "aria-label": menuLabel },
+        children: [ Dom.el( "i" , { class: "bi bi-three-dots" , attrs: { "aria-hidden": "true" } } ) ],
+      } ) , entry ),
     ].filter( Boolean ) } );
-  },
-
-  // An account the portal can sign in as: a person's, not switched off, and
-  // for an app account, on an app whose key works.
-  mayLogIn( app , account ) {
-    if ( account.disabled || account.expired || account.kind === "service" ) return false;
-    return app ? app.key_status === "ok" && !account.portal : account.kind !== "owner";
   },
 
   // Initials on a color picked from the name, so the same name always gets it.
@@ -314,15 +834,11 @@ const Directory = {
   },
 
   appCard( app , shown , query ) {
-    const icon = Dom.el( "span" , { class: "directory-app-icon" , children: [
-      Dom.el( "i" , { class: "bi bi-" + ( /^[a-z0-9-]+$/.test( app.icon || "" ) ? app.icon : "app-indicator" ) , attrs: { "aria-hidden": "true" } } ),
-    ] } );
-    if ( /^#[0-9a-fA-F]{6}$/.test( app.color || "" ) ) icon.style.setProperty( "--project-color" , app.color );
     const people = app.accounts.filter( ( account ) => !this.quiet( account ) ).length;
     const problem = app.key_status && app.key_status !== "ok";
     return Dom.el( "section" , { class: "card directory-app" , children: [ Dom.el( "div" , { class: "card-body" , children: [
       Dom.el( "div" , { class: "directory-card-head" , children: [
-        icon,
+        this.appIcon( app ),
         Dom.el( "div" , { class: "min-w-0 flex-grow-1" , children: [
           Dom.el( "h3" , { class: "h6 mb-0 text-truncate" , text: app.project_name } ),
           Dom.el( "div" , { class: "small text-body-secondary" , text: this.count( people ) } ),

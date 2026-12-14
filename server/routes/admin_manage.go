@@ -7,6 +7,7 @@ import (
 	fiber "github.com/gofiber/fiber/v3"
 
 	apidoc "projectportal/server/apidoc"
+	db "projectportal/server/db"
 	logs "projectportal/server/logs"
 	models "projectportal/server/models"
 	portal "projectportal/server/portal"
@@ -64,8 +65,14 @@ func ( handlers *Handlers ) managedProject( c fiber.Ctx , project_id uint64 ) ( 
 // needs refuses unless the project has capability. What was recorded may be
 // from before the app was upgraded, so a miss asks the app again first.
 func ( handlers *Handlers ) needs( c fiber.Ctx , project *models.Project , capability string ) ( refused error ) {
+	refused = handlers.needsIn( handlers.store( c ) , project , capability )
+	return
+}
+
+// needsIn is needs for a project in store.
+func ( handlers *Handlers ) needsIn( store *db.Store , project *models.Project , capability string ) ( refused error ) {
 	if remote.Has( project.Capabilities , capability ) { return }
-	if checked , check_err := portal.Check( handlers.store( c ) , handlers.cfg().SecretKey , project ); check_err == nil {
+	if checked , check_err := portal.Check( store , handlers.cfg().SecretKey , project ); check_err == nil {
 		*project = *checked
 		if remote.Has( project.Capabilities , capability ) { return }
 	}
@@ -77,7 +84,13 @@ func ( handlers *Handlers ) needs( c fiber.Ctx , project *models.Project , capab
 // needsMinting is needs( key_minting ), and on an app that says what its
 // keys may do (key_grants), that the portal's key may make keys.
 func ( handlers *Handlers ) needsMinting( c fiber.Ctx , project *models.Project ) ( refused error ) {
-	if refused = handlers.needs( c , project , remote.CapKeyMinting ); refused != nil { return }
+	refused = handlers.needsMintingIn( handlers.store( c ) , project )
+	return
+}
+
+// needsMintingIn is needsMinting for a project in store.
+func ( handlers *Handlers ) needsMintingIn( store *db.Store , project *models.Project ) ( refused error ) {
+	if refused = handlers.needsIn( store , project , remote.CapKeyMinting ); refused != nil { return }
 	if mintingBlocked( project ) {
 		refused = refuse( fiber.StatusConflict , project.Name + ": the portal's key there may not make keys. In that app, Connect ProjectPortal again from the owner's API keys screen, and put the new key on the project here" )
 	}
@@ -92,10 +105,16 @@ func mintingBlocked( project *models.Project ) ( blocked bool ) {
 // roleAllowed checks a role for an account or key there; viewer only on an
 // app that has it.
 func ( handlers *Handlers ) roleAllowed( c fiber.Ctx , project *models.Project , role string ) ( refused error ) {
+	refused = handlers.roleAllowedIn( handlers.store( c ) , project , role )
+	return
+}
+
+// roleAllowedIn is roleAllowed for a project in store.
+func ( handlers *Handlers ) roleAllowedIn( store *db.Store , project *models.Project , role string ) ( refused error ) {
 	switch role {
 	case remoteRoleAdmin , remoteRoleUser:
 	case remoteRoleViewer:
-		refused = handlers.needs( c , project , remote.CapViewerRole )
+		refused = handlers.needsIn( store , project , remote.CapViewerRole )
 	default:
 		refused = refuse( fiber.StatusBadRequest , "role must be admin, user or viewer" )
 	}

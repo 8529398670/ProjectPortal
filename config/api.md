@@ -4439,9 +4439,18 @@ Move one account to another group (see POST /api/owner/groups/{iid}/move), answe
 | POST | [`/api/owner/instances/{iid}/archive`](#post-apiownerinstancesiidarchive) | Archive an instance | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/auth-overrides`](#post-apiownerinstancesiidauth-overrides) | Tighten sign-in for one instance | browser session only, the owner |
 | GET | [`/api/owner/instances/{iid}/directory`](#get-apiownerinstancesiiddirectory) | An instance's users and app accounts | browser session only, the owner |
+| POST | [`/api/owner/instances/{iid}/directory/place`](#post-apiownerinstancesiiddirectoryplace) | Place an account in an instance with a person | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/directory/sync`](#post-apiownerinstancesiiddirectorysync) | Refresh an instance's app accounts now | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/directory/users/{user_id}/login`](#post-apiownerinstancesiiddirectoryusersuser_idlogin) | Sign in to an instance as one of its accounts | browser session only, the owner |
+| POST | [`/api/owner/instances/{iid}/directory/{project_id}/accounts`](#post-apiownerinstancesiiddirectoryproject_idaccounts) | Make an app account in an instance for a person | browser session only, the owner |
+| POST | [`/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/delete`](#post-apiownerinstancesiiddirectoryproject_idaccountsremote_user_iddelete) | Delete an app account in an instance | browser session only, the owner |
+| POST | [`/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/disabled`](#post-apiownerinstancesiiddirectoryproject_idaccountsremote_user_iddisabled) | Switch an app account in an instance off or on | browser session only, the owner |
+| POST | [`/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/expiry`](#post-apiownerinstancesiiddirectoryproject_idaccountsremote_user_idexpiry) | Set when an app account in an instance expires | browser session only, the owner |
+| GET | [`/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/keys`](#get-apiownerinstancesiiddirectoryproject_idaccountsremote_user_idkeys) | An app account's API keys in an instance | browser session only, the owner |
+| POST | [`/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/keys/{key_id}/revoke`](#post-apiownerinstancesiiddirectoryproject_idaccountsremote_user_idkeyskey_idrevoke) | Revoke an app account's API key in an instance | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/login`](#post-apiownerinstancesiiddirectoryproject_idaccountsremote_user_idlogin) | Sign in to an app as one of its accounts | browser session only, the owner |
+| POST | [`/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/revoke-access`](#post-apiownerinstancesiiddirectoryproject_idaccountsremote_user_idrevoke-access) | Sign an app account in an instance out everywhere | browser session only, the owner |
+| POST | [`/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/role`](#post-apiownerinstancesiiddirectoryproject_idaccountsremote_user_idrole) | Change an app account's role in an instance | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/enter`](#post-apiownerinstancesiidenter) | Go into an instance as its owner | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/export`](#post-apiownerinstancesiidexport) | Download one instance | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/limits`](#post-apiownerinstancesiidlimits) | Set an instance's limits | browser session only, the owner |
@@ -4681,9 +4690,51 @@ The instance's own accounts, and each app's accounts as the instance's last peop
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `apps` | array of [`DirectoryApp`](#directoryapp) | yes |  | Each app in the instance's catalog, and its accounts. |
+| `people` | array of [`DirectoryPerson`](#directoryperson) | yes |  | The instance's people, by name: the rows of the Directory's grid. |
 | `synced_at` | string (date-time) or null | yes |  | When the oldest app account was last seen; null before the instance's first people-sync. |
 | `syncing` | boolean | yes |  | A refresh started from the Directory is still running. |
-| `users` | array of [`User`](#user) | yes |  | The instance's own accounts, its owner seat left out. |
+| `users` | array of [`DirectoryUser`](#directoryuser) | yes |  | The instance's own accounts, its owner seat left out. |
+
+### POST /api/owner/instances/{iid}/directory/place
+
+Place an account in an instance with a person
+
+The account now counts as that person's, on the instance's People screen too. With person_id 0 and new_name, a new person is made for it. Service accounts belong to nobody and are refused.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `new_name` | string | no | at most 80 characters | With person_id 0: the new person's name. |
+| `person_id` | integer | no | at least 0 | Place it with this person. 0 with new_name: a new person. |
+| `project_id` | integer | yes | at least 0 | The app, or 0 for one of the instance's own accounts. |
+| `remote_user_id` | integer | yes | at least 1 | The account's id there. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `person` | object or null | yes |  |  |
+| `person.created_at` | string (date-time) | yes |  |  |
+| `person.display_name` | string | yes |  |  |
+| `person.id` | integer | yes |  |  |
+| `person.moved_from` | object or null | no |  |  |
+| `person.moved_from.id` | integer | yes |  |  |
+| `person.moved_from.iid` | string | yes |  |  |
+| `person.notes` | string | no |  |  |
+| `person.updated_at` | string (date-time) | yes |  |  |
 
 ### POST /api/owner/instances/{iid}/directory/sync
 
@@ -4745,6 +4796,202 @@ A fresh login link for an account of an instance: it works once, for 15 minutes,
 | `login_url` | string | yes |  | Open it to sign in to the project. It works once, for 15 minutes. A credential: treat it like a password. |
 | `project_id` | integer | yes |  |  |
 
+### POST /api/owner/instances/{iid}/directory/{project_id}/accounts
+
+Make an app account in an instance for a person
+
+An account on the app, named after the person and placed with them, and its login link: it works once, for 15 minutes. Hand it to the person; it is a credential.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 424, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+| `project_id` | path | integer | yes | at least 1 | The app, in the instance's catalog. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `person_id` | integer | yes | at least 1 | The person in the instance the account is for: it is named after them and placed with them. |
+| `role` | string | yes | one of `user`, `viewer`, `admin` | viewer needs an app with view-only accounts. |
+
+**Reply 201**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `login_url` | string | yes |  | Signs the new account in. It works once, for 15 minutes. A credential: treat it like a password. |
+| `remote_user_id` | integer | yes |  |  |
+
+### POST /api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/delete
+
+Delete an app account in an instance
+
+Delete the account in the app itself, with everything it held there, and forget it in the instance. It cannot be undone.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 424, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+| `project_id` | path | integer | yes | at least 1 | The app, in the instance's catalog. |
+| `remote_user_id` | path | integer | yes | at least 1 | The account's id in the app. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/disabled
+
+Switch an app account in an instance off or on
+
+disabled true stops the account signing in there, and ends its sessions.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 424, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+| `project_id` | path | integer | yes | at least 1 | The app, in the instance's catalog. |
+| `remote_user_id` | path | integer | yes | at least 1 | The account's id in the app. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `disabled` | boolean | yes |  | true switches the account off there and ends its sessions; false switches it back on. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/expiry
+
+Set when an app account in an instance expires
+
+The account stops working expires_in_days from now; 0 means never. Needs an app with accounts that expire.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 424, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+| `project_id` | path | integer | yes | at least 1 | The app, in the instance's catalog. |
+| `remote_user_id` | path | integer | yes | at least 1 | The account's id in the app. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `expires_in_days` | integer | yes | 0 to 3650 | Stops working this many days from now. 0: never. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `expires_at` | string (date-time) or null | yes |  |  |
+| `ok` | boolean | yes |  |  |
+
+### GET /api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/keys
+
+An app account's API keys in an instance
+
+The account's API keys there, never their secrets. Needs an app where the portal's key may make keys.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 404, 409, 424, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+| `project_id` | path | integer | yes | at least 1 | The app, in the instance's catalog. |
+| `remote_user_id` | path | integer | yes | at least 1 | The account's id in the app. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `keys` | array of object | yes |  |  |
+| `keys[].created_at` | string (date-time) | yes |  |  |
+| `keys[].expired` | boolean | yes |  |  |
+| `keys[].expires_at` | string (date-time) or null | no |  |  |
+| `keys[].id` | string | yes |  |  |
+| `keys[].last_used_at` | string (date-time) or null | no |  |  |
+| `keys[].live` | boolean | yes |  |  |
+| `keys[].minted_by_key` | string | no |  |  |
+| `keys[].name` | string | yes |  |  |
+| `keys[].revoked` | boolean | yes |  |  |
+| `keys[].role` | string | yes |  |  |
+
+### POST /api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/keys/{key_id}/revoke
+
+Revoke an app account's API key in an instance
+
+The key stops working there now, and so does every key it made.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 424, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+| `project_id` | path | integer | yes | at least 1 | The app, in the instance's catalog. |
+| `remote_user_id` | path | integer | yes | at least 1 | The account's id in the app. |
+| `key_id` | path | string | yes | 1 to 100 characters | The key's id, from the account's keys. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
 ### POST /api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/login
 
 Sign in to an app as one of its accounts
@@ -4776,6 +5023,69 @@ A fresh login link for an account of an app in an instance: it works once, for 1
 |---|---|---|---|---|
 | `login_url` | string | yes |  | Open it to sign in to the project. It works once, for 15 minutes. A credential: treat it like a password. |
 | `project_id` | integer | yes |  |  |
+
+### POST /api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/revoke-access
+
+Sign an app account in an instance out everywhere
+
+End every session, login link and API key the account has there. It stays switched on; a new login link signs it back in.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 424, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+| `project_id` | path | integer | yes | at least 1 | The app, in the instance's catalog. |
+| `remote_user_id` | path | integer | yes | at least 1 | The account's id in the app. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/role
+
+Change an app account's role in an instance
+
+admin, user, or viewer (on an app that has view-only accounts), through the instance's key for the app. The app's owner, and the portal's own account, are refused.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 424, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+| `project_id` | path | integer | yes | at least 1 | The app, in the instance's catalog. |
+| `remote_user_id` | path | integer | yes | at least 1 | The account's id in the app. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `role` | string | yes | one of `user`, `viewer`, `admin` | viewer needs an app with view-only accounts. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
 
 ### POST /api/owner/instances/{iid}/enter
 
@@ -6173,8 +6483,10 @@ The shapes the routes above refer to by name.
 | `expired` | boolean | yes |  |  |
 | `hand_made_portal` | boolean | yes |  | A person's account named like the portal's: one made by hand for the portal before Connect. Delete it in that app. |
 | `kind` | string | yes |  | person or service; empty from an app before contract 3. |
+| `last_seen_at` | string (date-time) or null | yes |  | When it was last seen on any device, or null when the app listed none. |
 | `owner` | boolean | yes |  |  |
 | `person` | string | no |  | The person this account is placed with on the instance's People screen, if any. |
+| `person_id` | integer | no |  | That person's id, in the instance's people. |
 | `portal` | boolean | yes |  | The account the portal's own key belongs to there. |
 | `project_id` | integer | yes |  | The project, or 0 for this portal's own accounts. |
 | `project_name` | string | yes |  |  |
@@ -6187,11 +6499,49 @@ The shapes the routes above refer to by name.
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `accounts` | array of [`DirectoryAccount`](#directoryaccount) | yes |  | The app's accounts as the instance's last people-sync saw them. |
+| `can` | object | yes |  | What the app lets the portal do to its accounts, beyond signing in, switching off, signing out, role and delete. |
+| `can.expiry` | boolean | yes |  | The app has accounts that expire. |
+| `can.keys` | boolean | yes |  | The portal's key may list and revoke accounts' API keys there. |
+| `can.viewer` | boolean | yes |  | The app has view-only accounts. |
 | `color` | string | no |  | The app's color, as #rrggbb. |
 | `icon` | string | no |  | The Bootstrap icon name an admin chose for the app. |
 | `key_status` | string | yes |  | The portal's key for the app in this instance: ok, or invalid, not_admin or missing: why the instance cannot read the app. |
 | `project_id` | integer | yes |  |  |
 | `project_name` | string | yes |  |  |
+
+### DirectoryPerson
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `display_name` | string | yes |  |  |
+| `id` | integer | yes |  |  |
+
+### DirectoryUser
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `created_at` | string (date-time) | yes |  |  |
+| `devices` | array of object | yes |  | Its signed-in devices at the last people-sync. |
+| `devices[].created_at` | string (date-time) | yes |  |  |
+| `devices[].ip` | string | no |  |  |
+| `devices[].label` | string | no |  |  |
+| `devices[].last_seen_at` | string (date-time) or null | no |  |  |
+| `devices[].user_agent` | string | no |  |  |
+| `disabled` | boolean | yes |  | Switched off, or its expiry has passed. |
+| `display_name` | string | yes |  |  |
+| `expired` | boolean | yes |  | Whether expires_at has passed. |
+| `expires_at` | string (date-time) or null | yes |  | When the account stops working, or null for never. |
+| `has_password` | boolean | yes |  |  |
+| `id` | integer | yes |  |  |
+| `kind` | string | yes | one of `person`, `service`, `owner` | person; service for an account with API keys only (ProjectPortal's own); owner for the owner's own account in an instance. |
+| `last_seen_at` | string (date-time) or null | yes |  | When it was last seen on any device, or null before the first people-sync. |
+| `login_link` | [`LoginLink`](#loginlink) or null | yes |  | The account's live login link, or null. |
+| `owner` | boolean | yes |  |  |
+| `password_blocked` | boolean | yes |  |  |
+| `person_id` | integer | no |  | The person it is placed with, in the instance's people. |
+| `role` | string | yes | one of `instance_admin`, `admin`, `user`, `viewer` |  |
+| `two_factor` | boolean | yes |  |  |
+| `username` | string | yes |  | Empty until a password is set. |
 
 ### DuplicatedApp
 

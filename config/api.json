@@ -682,12 +682,24 @@
             "description": "person or service; empty from an app before contract 3.",
             "type": "string"
           },
+          "last_seen_at": {
+            "description": "When it was last seen on any device, or null when the app listed none.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "owner": {
             "type": "boolean"
           },
           "person": {
             "description": "The person this account is placed with on the instance's People screen, if any.",
             "type": "string"
+          },
+          "person_id": {
+            "description": "That person's id, in the instance's people.",
+            "type": "integer"
           },
           "portal": {
             "description": "The account the portal's own key belongs to there.",
@@ -720,6 +732,7 @@
           "expired",
           "hand_made_portal",
           "kind",
+          "last_seen_at",
           "owner",
           "portal",
           "project_id",
@@ -738,6 +751,29 @@
               "$ref": "#/components/schemas/DirectoryAccount"
             },
             "type": "array"
+          },
+          "can": {
+            "description": "What the app lets the portal do to its accounts, beyond signing in, switching off, signing out, role and delete.",
+            "properties": {
+              "expiry": {
+                "description": "The app has accounts that expire.",
+                "type": "boolean"
+              },
+              "keys": {
+                "description": "The portal's key may list and revoke accounts' API keys there.",
+                "type": "boolean"
+              },
+              "viewer": {
+                "description": "The app has view-only accounts.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "expiry",
+              "keys",
+              "viewer"
+            ],
+            "type": "object"
           },
           "color": {
             "description": "The app's color, as #rrggbb.",
@@ -760,9 +796,167 @@
         },
         "required": [
           "accounts",
+          "can",
           "key_status",
           "project_id",
           "project_name"
+        ],
+        "type": "object"
+      },
+      "DirectoryPerson": {
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "display_name",
+          "id"
+        ],
+        "type": "object"
+      },
+      "DirectoryUser": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "devices": {
+            "description": "Its signed-in devices at the last people-sync.",
+            "items": {
+              "properties": {
+                "created_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "ip": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "last_seen_at": {
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "user_agent": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "created_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "disabled": {
+            "description": "Switched off, or its expiry has passed.",
+            "type": "boolean"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "expired": {
+            "description": "Whether expires_at has passed.",
+            "type": "boolean"
+          },
+          "expires_at": {
+            "description": "When the account stops working, or null for never.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "has_password": {
+            "type": "boolean",
+            "x-feature": "passwords"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "kind": {
+            "description": "person; service for an account with API keys only (ProjectPortal's own); owner for the owner's own account in an instance.",
+            "enum": [
+              "person",
+              "service",
+              "owner"
+            ],
+            "type": "string"
+          },
+          "last_seen_at": {
+            "description": "When it was last seen on any device, or null before the first people-sync.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "login_link": {
+            "description": "The account's live login link, or null.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LoginLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "owner": {
+            "type": "boolean"
+          },
+          "password_blocked": {
+            "type": "boolean",
+            "x-feature": "passwords"
+          },
+          "person_id": {
+            "description": "The person it is placed with, in the instance's people.",
+            "type": "integer"
+          },
+          "role": {
+            "enum": [
+              "instance_admin",
+              "admin",
+              "user",
+              "viewer"
+            ],
+            "type": "string"
+          },
+          "two_factor": {
+            "type": "boolean",
+            "x-feature": "two_factor"
+          },
+          "username": {
+            "description": "Empty until a password is set.",
+            "type": "string",
+            "x-feature": "passwords"
+          }
+        },
+        "required": [
+          "created_at",
+          "devices",
+          "disabled",
+          "display_name",
+          "expired",
+          "expires_at",
+          "has_password",
+          "id",
+          "kind",
+          "last_seen_at",
+          "login_link",
+          "owner",
+          "password_blocked",
+          "role",
+          "two_factor",
+          "username"
         ],
         "type": "object"
       },
@@ -19317,6 +19511,13 @@
                       },
                       "type": "array"
                     },
+                    "people": {
+                      "description": "The instance's people, by name: the rows of the Directory's grid.",
+                      "items": {
+                        "$ref": "#/components/schemas/DirectoryPerson"
+                      },
+                      "type": "array"
+                    },
                     "synced_at": {
                       "description": "When the oldest app account was last seen; null before the instance's first people-sync.",
                       "format": "date-time",
@@ -19332,13 +19533,14 @@
                     "users": {
                       "description": "The instance's own accounts, its owner seat left out.",
                       "items": {
-                        "$ref": "#/components/schemas/User"
+                        "$ref": "#/components/schemas/DirectoryUser"
                       },
                       "type": "array"
                     }
                   },
                   "required": [
                     "apps",
+                    "people",
                     "synced_at",
                     "syncing",
                     "users"
@@ -19368,6 +19570,167 @@
           }
         ],
         "summary": "An instance's users and app accounts",
+        "tags": [
+          "Instances"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/instances/{iid}/directory/place": {
+      "post": {
+        "description": "The account now counts as that person's, on the instance's People screen too. With person_id 0 and new_name, a new person is made for it. Service accounts belong to nobody and are refused.",
+        "operationId": "post_api_owner_instances_iid_directory_place",
+        "parameters": [
+          {
+            "description": "The instance's id.",
+            "in": "path",
+            "name": "iid",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{12}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "new_name": {
+                    "description": "With person_id 0: the new person's name.",
+                    "maxLength": 80,
+                    "type": "string"
+                  },
+                  "person_id": {
+                    "description": "Place it with this person. 0 with new_name: a new person.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "project_id": {
+                    "description": "The app, or 0 for one of the instance's own accounts.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "remote_user_id": {
+                    "description": "The account's id there.",
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "project_id",
+                  "remote_user_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "person": {
+                      "oneOf": [
+                        {
+                          "properties": {
+                            "created_at": {
+                              "format": "date-time",
+                              "type": "string"
+                            },
+                            "display_name": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "integer"
+                            },
+                            "moved_from": {
+                              "oneOf": [
+                                {
+                                  "properties": {
+                                    "id": {
+                                      "type": "integer"
+                                    },
+                                    "iid": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "iid"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "notes": {
+                              "type": "string"
+                            },
+                            "updated_at": {
+                              "format": "date-time",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "created_at",
+                            "display_name",
+                            "id",
+                            "updated_at"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "person"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Place an account in an instance with a person",
         "tags": [
           "Instances"
         ],
@@ -19555,6 +19918,723 @@
         "x-required-role": "owner"
       }
     },
+    "/api/owner/instances/{iid}/directory/{project_id}/accounts": {
+      "post": {
+        "description": "An account on the app, named after the person and placed with them, and its login link: it works once, for 15 minutes. Hand it to the person; it is a credential.",
+        "operationId": "post_api_owner_instances_iid_directory_project_id_accounts",
+        "parameters": [
+          {
+            "description": "The instance's id.",
+            "in": "path",
+            "name": "iid",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The app, in the instance's catalog.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "person_id": {
+                    "description": "The person in the instance the account is for: it is named after them and placed with them.",
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "role": {
+                    "description": "viewer needs an app with view-only accounts.",
+                    "enum": [
+                      "user",
+                      "viewer",
+                      "admin"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "person_id",
+                  "role"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "login_url": {
+                      "description": "Signs the new account in. It works once, for 15 minutes. A credential: treat it like a password.",
+                      "type": "string"
+                    },
+                    "remote_user_id": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "login_url",
+                    "remote_user_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "424": {
+            "$ref": "#/components/responses/E424"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Make an app account in an instance for a person",
+        "tags": [
+          "Instances"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/delete": {
+      "post": {
+        "description": "Delete the account in the app itself, with everything it held there, and forget it in the instance. It cannot be undone.",
+        "operationId": "post_api_owner_instances_iid_directory_project_id_accounts_remote_user_id_delete",
+        "parameters": [
+          {
+            "description": "The instance's id.",
+            "in": "path",
+            "name": "iid",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The app, in the instance's catalog.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The account's id in the app.",
+            "in": "path",
+            "name": "remote_user_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "424": {
+            "$ref": "#/components/responses/E424"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Delete an app account in an instance",
+        "tags": [
+          "Instances"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/disabled": {
+      "post": {
+        "description": "disabled true stops the account signing in there, and ends its sessions.",
+        "operationId": "post_api_owner_instances_iid_directory_project_id_accounts_remote_user_id_disabled",
+        "parameters": [
+          {
+            "description": "The instance's id.",
+            "in": "path",
+            "name": "iid",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The app, in the instance's catalog.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The account's id in the app.",
+            "in": "path",
+            "name": "remote_user_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "disabled": {
+                    "description": "true switches the account off there and ends its sessions; false switches it back on.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "disabled"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "424": {
+            "$ref": "#/components/responses/E424"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Switch an app account in an instance off or on",
+        "tags": [
+          "Instances"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/expiry": {
+      "post": {
+        "description": "The account stops working expires_in_days from now; 0 means never. Needs an app with accounts that expire.",
+        "operationId": "post_api_owner_instances_iid_directory_project_id_accounts_remote_user_id_expiry",
+        "parameters": [
+          {
+            "description": "The instance's id.",
+            "in": "path",
+            "name": "iid",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The app, in the instance's catalog.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The account's id in the app.",
+            "in": "path",
+            "name": "remote_user_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "expires_in_days": {
+                    "description": "Stops working this many days from now. 0: never.",
+                    "maximum": 3650,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "expires_in_days"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "expires_at": {
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "expires_at",
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "424": {
+            "$ref": "#/components/responses/E424"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Set when an app account in an instance expires",
+        "tags": [
+          "Instances"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/keys": {
+      "get": {
+        "description": "The account's API keys there, never their secrets. Needs an app where the portal's key may make keys.",
+        "operationId": "get_api_owner_instances_iid_directory_project_id_accounts_remote_user_id_keys",
+        "parameters": [
+          {
+            "description": "The instance's id.",
+            "in": "path",
+            "name": "iid",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The app, in the instance's catalog.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The account's id in the app.",
+            "in": "path",
+            "name": "remote_user_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "keys": {
+                      "items": {
+                        "properties": {
+                          "created_at": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "expired": {
+                            "type": "boolean"
+                          },
+                          "expires_at": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "last_used_at": {
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "live": {
+                            "type": "boolean"
+                          },
+                          "minted_by_key": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "revoked": {
+                            "type": "boolean"
+                          },
+                          "role": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "created_at",
+                          "expired",
+                          "id",
+                          "live",
+                          "name",
+                          "revoked",
+                          "role"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "keys"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "424": {
+            "$ref": "#/components/responses/E424"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "An app account's API keys in an instance",
+        "tags": [
+          "Instances"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/keys/{key_id}/revoke": {
+      "post": {
+        "description": "The key stops working there now, and so does every key it made.",
+        "operationId": "post_api_owner_instances_iid_directory_project_id_accounts_remote_user_id_keys_key_id_revoke",
+        "parameters": [
+          {
+            "description": "The instance's id.",
+            "in": "path",
+            "name": "iid",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The app, in the instance's catalog.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The account's id in the app.",
+            "in": "path",
+            "name": "remote_user_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The key's id, from the account's keys.",
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "424": {
+            "$ref": "#/components/responses/E424"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Revoke an app account's API key in an instance",
+        "tags": [
+          "Instances"
+        ],
+        "x-required-role": "owner"
+      }
+    },
     "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/login": {
       "post": {
         "description": "A fresh login link for an account of an app in an instance: it works once, for 15 minutes, and replaces any unused link that account had. Its sessions elsewhere are untouched. 409 for the portal's own service account, or an owner the app cannot sign in from the portal; 424 when the app refused, with what it said.",
@@ -19660,6 +20740,230 @@
           }
         ],
         "summary": "Sign in to an app as one of its accounts",
+        "tags": [
+          "Instances"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/revoke-access": {
+      "post": {
+        "description": "End every session, login link and API key the account has there. It stays switched on; a new login link signs it back in.",
+        "operationId": "post_api_owner_instances_iid_directory_project_id_accounts_remote_user_id_revoke_access",
+        "parameters": [
+          {
+            "description": "The instance's id.",
+            "in": "path",
+            "name": "iid",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The app, in the instance's catalog.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The account's id in the app.",
+            "in": "path",
+            "name": "remote_user_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "424": {
+            "$ref": "#/components/responses/E424"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Sign an app account in an instance out everywhere",
+        "tags": [
+          "Instances"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/role": {
+      "post": {
+        "description": "admin, user, or viewer (on an app that has view-only accounts), through the instance's key for the app. The app's owner, and the portal's own account, are refused.",
+        "operationId": "post_api_owner_instances_iid_directory_project_id_accounts_remote_user_id_role",
+        "parameters": [
+          {
+            "description": "The instance's id.",
+            "in": "path",
+            "name": "iid",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The app, in the instance's catalog.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The account's id in the app.",
+            "in": "path",
+            "name": "remote_user_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "role": {
+                    "description": "viewer needs an app with view-only accounts.",
+                    "enum": [
+                      "user",
+                      "viewer",
+                      "admin"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "role"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "424": {
+            "$ref": "#/components/responses/E424"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Change an app account's role in an instance",
         "tags": [
           "Instances"
         ],

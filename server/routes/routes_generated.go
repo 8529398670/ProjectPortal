@@ -1253,6 +1253,14 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Role: apidoc.Owner,
 		Errors: []int{ 400 , 404 , 503 },
 	} , handlers.instanceDirectory , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/directory/place" , apidoc.Op{
+		Summary: "Place an account in an instance with a person",
+		Description: "The account now counts as that person's, on the instance's People screen too. With person_id 0 and new_name, a new person is made for it. Service accounts belong to nobody and are refused.",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 403 , 404 , 409 , 503 },
+	} , handlers.placeDirectoryAccount , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
 	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/directory/sync" , apidoc.Op{
 		Summary: "Refresh an instance's app accounts now",
 		Description: "Start people-sync for one instance in the background: every app's accounts, and the instance's own. Read the directory again for the result; its syncing field is true until it finishes. 409 when one is already running.",
@@ -1270,6 +1278,55 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Role: apidoc.Owner,
 		Errors: []int{ 400 , 403 , 404 , 409 , 503 },
 	} , handlers.signInAsPortalUser , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/directory/{project_id}/accounts" , apidoc.Op{
+		Summary: "Make an app account in an instance for a person",
+		Description: "An account on the app, named after the person and placed with them, and its login link: it works once, for 15 minutes. Hand it to the person; it is a credential.",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Status: 201,
+		Errors: []int{ 400 , 403 , 404 , 409 , 424 , 503 },
+	} , handlers.createDirectoryAccount , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/delete" , apidoc.Op{
+		Summary: "Delete an app account in an instance",
+		Description: "Delete the account in the app itself, with everything it held there, and forget it in the instance. It cannot be undone.",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 403 , 404 , 409 , 424 , 503 },
+	} , handlers.deleteDirectoryAccount , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/disabled" , apidoc.Op{
+		Summary: "Switch an app account in an instance off or on",
+		Description: "disabled true stops the account signing in there, and ends its sessions.",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 403 , 404 , 409 , 424 , 503 },
+	} , handlers.setDirectoryDisabled , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/expiry" , apidoc.Op{
+		Summary: "Set when an app account in an instance expires",
+		Description: "The account stops working expires_in_days from now; 0 means never. Needs an app with accounts that expire.",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 403 , 404 , 409 , 424 , 503 },
+	} , handlers.setDirectoryExpiry , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "GET" , "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/keys" , apidoc.Op{
+		Summary: "An app account's API keys in an instance",
+		Description: "The account's API keys there, never their secrets. Needs an app where the portal's key may make keys.",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 404 , 409 , 424 , 503 },
+	} , handlers.directoryKeys , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/keys/{key_id}/revoke" , apidoc.Op{
+		Summary: "Revoke an app account's API key in an instance",
+		Description: "The key stops working there now, and so does every key it made.",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 403 , 404 , 409 , 424 , 503 },
+	} , handlers.revokeDirectoryKey , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
 	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/login" , apidoc.Op{
 		Summary: "Sign in to an app as one of its accounts",
 		Description: "A fresh login link for an account of an app in an instance: it works once, for 15 minutes, and replaces any unused link that account had. Its sessions elsewhere are untouched. 409 for the portal's own service account, or an owner the app cannot sign in from the portal; 424 when the app refused, with what it said.",
@@ -1278,6 +1335,22 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Role: apidoc.Owner,
 		Errors: []int{ 400 , 403 , 404 , 409 , 424 , 503 },
 	} , handlers.signInAsAccount , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/revoke-access" , apidoc.Op{
+		Summary: "Sign an app account in an instance out everywhere",
+		Description: "End every session, login link and API key the account has there. It stays switched on; a new login link signs it back in.",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 403 , 404 , 409 , 424 , 503 },
+	} , handlers.revokeDirectoryAccess , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/role" , apidoc.Op{
+		Summary: "Change an app account's role in an instance",
+		Description: "admin, user, or viewer (on an app that has view-only accounts), through the instance's key for the app. The app's owner, and the portal's own account, are refused.",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 403 , 404 , 409 , 424 , 503 },
+	} , handlers.setDirectoryRole , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
 	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/enter" , apidoc.Op{
 		Summary: "Go into an instance as its owner",
 		Tag: "Instances",

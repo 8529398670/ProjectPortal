@@ -161,13 +161,20 @@ func ( handlers *Handlers ) adminKeyOf( project *models.Project ) ( key string ,
 // remoteRefusal turns a project's failure into the caller's 424, saying what
 // the project said, and notes a key it no longer takes.
 func ( handlers *Handlers ) remoteRefusal( c fiber.Ctx , project *models.Project , cause error , admin_key bool ) ( refused error ) {
+	refused = handlers.remoteRefusalIn( handlers.store( c ) , project , cause , admin_key )
+	return
+}
+
+// remoteRefusalIn is remoteRefusal for a project in store: an instance's,
+// from the owner's control session.
+func ( handlers *Handlers ) remoteRefusalIn( store *db.Store , project *models.Project , cause error , admin_key bool ) ( refused error ) {
 	var remote_err *remote.Error
 	if errors.As( cause , &remote_err ) == false {
 		refused = cause
 		return
 	}
 	if admin_key && remote_err.Unauthorized() {
-		_ , _ = models.RecordCheck( handlers.store( c ) , project.ID , models.HealthUp , models.KeyInvalid , remote_err.Message )
+		_ , _ = models.RecordCheck( store , project.ID , models.HealthUp , models.KeyInvalid , remote_err.Message )
 	}
 	// An app instance being restored is a wait, not a failure: say so with
 	// 503, which every route may answer. A purged one stays a 424, worded
