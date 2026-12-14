@@ -1770,18 +1770,19 @@
           </div>
 
           <div id="directory-body" class="directory-layout">
-            <section class="card directory-portal">
+            <!-- Folded by default, so the app cards get the whole width; directory.js remembers it. -->
+            <details id="directory-portal" class="card card-collapse directory-portal">
+              <summary class="card-header directory-portal-summary">
+                <span class="directory-app-icon directory-portal-icon"><i class="bi bi-door-open" aria-hidden="true"></i></span>
+                <span class="min-w-0">
+                  <span class="d-block h6 mb-0" data-i18n="directory.portal_heading"></span>
+                  <span id="directory-portal-count" class="d-block small text-body-secondary"></span>
+                </span>
+              </summary>
               <div class="card-body">
-                <div class="directory-card-head">
-                  <span class="directory-app-icon directory-portal-icon"><i class="bi bi-door-open" aria-hidden="true"></i></span>
-                  <div class="min-w-0">
-                    <h3 class="h6 mb-0" data-i18n="directory.portal_heading"></h3>
-                    <div id="directory-portal-count" class="small text-body-secondary"></div>
-                  </div>
-                </div>
-                <ul id="directory-portal-list" class="directory-list"></ul>
+                <ul id="directory-portal-list" class="directory-list directory-portal-list"></ul>
               </div>
-            </section>
+            </details>
             <div id="directory-apps" class="directory-apps"></div>
           </div>
           <p id="directory-empty" class="text-body-secondary" hidden></p>

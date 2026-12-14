@@ -28,6 +28,7 @@ const Directory = {
   // The grid's order: name (people first, then unplaced) or last active.
   sort: { key: "name" , dir: 1 },
   idleDays: 90,
+  portalKey: "directory-portal",
 
   init() {
     Dom.show( Dom.get( "directory-panel" ) , true );
@@ -43,6 +44,11 @@ const Directory = {
       this.render();
     } ) );
     Dom.get( "directory-refresh" ).addEventListener( "click" , () => this.refresh() );
+    const portal = Dom.get( "directory-portal" );
+    portal.open = localStorage.getItem( this.portalKey ) === "open";
+    portal.addEventListener( "toggle" , () => {
+      if ( !this.query() ) localStorage.setItem( this.portalKey , portal.open ? "open" : "closed" );
+    } );
     window.addEventListener( "nav" , () => {
       if ( Nav.current() === "directory" ) this.load();
     } );
@@ -746,6 +752,9 @@ const Directory = {
     const portal = this.visible( data.users , query );
     Dom.text( Dom.get( "directory-portal-count" ) , this.count( people.length ) );
     Dom.swap( Dom.get( "directory-portal-list" ) , ...this.rows( portal , query , null ) );
+    // A search opens it when it finds someone there; clearing the search puts
+    // back what the owner chose.
+    Dom.get( "directory-portal" ).open = query ? portal.length > 0 : localStorage.getItem( this.portalKey ) === "open";
 
     const apps = data.apps.map( ( app ) => ( { app: app , shown: this.visible( app.accounts , query ) } ) )
       .filter( ( entry ) => !query || entry.shown.length > 0 );

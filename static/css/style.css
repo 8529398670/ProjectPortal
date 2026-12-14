@@ -1010,12 +1010,12 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .directory-menu .dropdown-header { font-size: .72rem; }
 
 .directory-layout { display: grid; grid-template-columns: minmax( 0 , 1fr ); gap: 1rem; align-items: start; }
-@media (min-width: 1200px) {
-  .directory-layout { grid-template-columns: minmax( 18rem , 22rem ) minmax( 0 , 1fr ); }
-  .directory-portal { position: sticky; top: calc( var(--app-navbar-height) + 1rem ); }
-}
+.directory-portal { border-top: 3px solid var(--app-accent); }
+.directory-portal-summary { gap: .75rem; }
+.directory-portal > .card-body { padding-top: 0; }
+/* Open, the portal's accounts sit side by side, as many columns as fit. */
+.directory-portal-list { display: grid; grid-template-columns: repeat( auto-fill , minmax( 19rem , 1fr ) ); column-gap: 1.5rem; }
 .directory-apps { display: grid; grid-template-columns: repeat( auto-fill , minmax( 19rem , 1fr ) ); gap: 1rem; align-items: start; }
-.directory-portal .card-body { border-top: 3px solid var(--app-accent); border-radius: inherit; }
 .directory-app { overflow: hidden; }
 
 .directory-card-head { display: flex; align-items: center; gap: .75rem; margin-bottom: .75rem; }
@@ -1031,6 +1031,7 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .directory-row { display: flex; align-items: center; gap: .7rem; padding: .55rem .25rem; border-top: 1px solid color-mix( in srgb , var(--app-border) 60% , transparent ); }
 .directory-row:first-child { border-top: 0; }
 .directory-row.is-off { opacity: .6; }
+.directory-portal-list .directory-row { border-top: 0; border-bottom: 1px solid color-mix( in srgb , var(--app-border) 60% , transparent ); }
 .directory-row-main { flex: 1 1 auto; }
 .directory-row-name { font-weight: 500; }
 .directory-row-sub { display: flex; flex-wrap: wrap; gap: .25rem .75rem; font-size: .8rem; color: var(--app-btn-secondary-text); }
