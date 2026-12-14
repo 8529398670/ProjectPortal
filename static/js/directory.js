@@ -430,27 +430,23 @@ const Directory = {
   },
 
   // A toggle with its menu beside it, filled in each time it opens, so it is
-  // never stale and a grid of hundreds of chips builds no menus up front.
+  // never stale and a grid of hundreds of chips builds no items up front.
   withMenu( toggle , entry ) {
     const list = Dom.el( "ul" , { class: "dropdown-menu directory-menu" } );
     const holder = Dom.el( "span" , { class: "dropdown d-inline-block" , children: [ toggle , list ] } );
     toggle.setAttribute( "aria-expanded" , "false" );
     toggle.setAttribute( "aria-haspopup" , "true" );
     toggle.setAttribute( "data-no-track" , "" );
-    // Bootstrap's own click handler (on the document, so after this one)
-    // opens it, and closes it on a click elsewhere; this only makes it first,
-    // with the fixed strategy that lets it out of the grid's scroll box.
+    // Made here, not on the first click: Bootstrap's click handler listens on
+    // the document in the capture phase, so it runs before any listener on the
+    // toggle and would open a default, empty menu first.
     toggle.setAttribute( "data-bs-toggle" , "dropdown" );
-    let menu = null;
-    toggle.addEventListener( "click" , () => {
-      if ( menu ) return;
-      menu = new bootstrap.Dropdown( toggle , { popperConfig: Directory.menuPopper } );
-      toggle.addEventListener( "show.bs.dropdown" , () => Dom.swap( list , ...this.menuItems( entry ) ) );
-    } );
+    const menu = new bootstrap.Dropdown( toggle , { popperConfig: Directory.menuPopper } );
+    toggle.addEventListener( "show.bs.dropdown" , () => Dom.swap( list , ...this.menuItems( entry ) ) );
     // Closed before the item's own click: see Dom.rowMenu.
     list.addEventListener( "click" , ( event ) => {
       if ( !event.target.closest( "button" ) ) return;
-      if ( menu ) menu.hide();
+      menu.hide();
       toggle.focus( { preventScroll: true } );
     } , true );
     return holder;
