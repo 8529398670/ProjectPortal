@@ -36,6 +36,9 @@ EliteDesk runs each app's latest commit.
 
 ## Open
 
+- [ ] **Account transfer** (`PROMPT-account-transfer.md`, CROSS_PROJECT.md
+  2026-12-14): skills first, then every managed app, then the portal's
+  Directory menu item on app accounts.
 - [ ] **iPB / IOSWebAppPushNotifications** (`~/WORKSPACE/PROJECTS/IOSWebAppPushNotifications`)
   - Still on contract v1, 49 skill commits behind (b286bc2), with 42 upgrades
     to choose from and 38 conflicts if all are taken.

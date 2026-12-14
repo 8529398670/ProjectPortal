@@ -13,6 +13,42 @@ Newest entries go at the top of each section.
 
 ## All catalog apps (go-webserver / python-webserver)
 
+### 2026-12-14, plan to paste: account_transfer (move one app account to another instance)
+
+ProjectPortal's Directory will offer "Move to another instance" on each app
+account (one person on one app), beside the moves it already has for whole
+apps and portal accounts. That needs the app to carry one account's data out
+of one instance and into another: capability `account_transfer`, with
+`POST /api/admin/users/{user_id}/export` (a streamed gzip'd tar) and
+`POST /api/admin/users/{user_id}/import`, the portal relaying between them.
+The contract and the template work are in `PROMPT-account-transfer.md` (not
+started as of this entry). It builds on the `user_data_copy` registry. After
+it lands, each app needs:
+1. the webserver-upgrade that brings the two routes and the registry's
+   `Export`/`Import`;
+2. `Export`/`Import` on each part it registered with a custom `Copy` (parts
+   made with the helper get them for free; until then such a part is moved
+   without its data and listed in `not_transferred`);
+3. Check now in ProjectPortal's Catalog, so the portal sees the capability.
+
+ProjectPortal's own half, once one app has the capability:
+- Directory: the menu item on an app account, shown only where the app lists
+  `account_transfer`, its key works, the account is not the owner, a seat or
+  a service account, and another active instance has the same app (matched
+  by control app / base URL). The target picker lists only those instances.
+- Flow: create the account in the target instance's app (username, display
+  name, role, expiry from the manifest; a username taken there is refused
+  before anything is written), export, import with `dry_run` to show the plan
+  (parts, clashes, `not_transferred`), confirm, export again and import for
+  real, then delete the source account; on any failure before the delete,
+  delete the target account it made and leave the source untouched.
+- Journal it in `group_moves` (kind `account`) like the other moves, so a
+  restart mid-way finishes or rolls back.
+- People: the new account is placed with the person in the target group who
+  owns the same portal user, if that person moved there; otherwise unplaced.
+  The source account's links and snapshots go.
+- Show the new account's login link to hand over, as the person move does.
+
 ### 2026-12-11, plan to paste: user_data_copy (copy one person's data to another)
 
 ProjectPortal's Duplicate (with "copy their data too") and Import data call
