@@ -1,3 +1,7 @@
+Superseded: the contract now lives in `~/.claude/skills/webserver-spec` (AUTH-79 to
+AUTH-88 in `spec/03-auth.md`), written 2026-12-14. Where this plan differs, the
+spec wins. Kept for the history of the design.
+
 Paste this into a new Claude session opened in `~/.claude/skills`:
 
 ---

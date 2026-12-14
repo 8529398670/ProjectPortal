@@ -21,8 +21,14 @@ apps and portal accounts. That needs the app to carry one account's data out
 of one instance and into another: capability `account_transfer`, with
 `POST /api/admin/users/{user_id}/export` (a streamed gzip'd tar) and
 `POST /api/admin/users/{user_id}/import`, the portal relaying between them.
-The contract and the template work are in `PROMPT-account-transfer.md` (not
-started as of this entry). It builds on the `user_data_copy` registry. After
+The contract is now `~/.claude/skills/webserver-spec`: AUTH-79 to AUTH-88
+in `spec/03-auth.md` (bundle format under Wire formats) and the in-process
+move INST-42 to INST-46 in `spec/14-instances.md`, FILE-33, the events
+in `08-background.md`, `transfer.max_bytes`. It supersedes
+`PROMPT-account-transfer.md` where they differ (the manifest's `app` is the
+slug; 413 is `too_large`; files come before parts in the bundle; import may
+merge into an account the person already has). Templates: in progress as of
+2026-12-14. It builds on the `user_data_copy` registry. After
 it lands, each app needs the steps below. The app list is the
 `project_portal` section of `~/WORKSPACE/PROJECTS/MAP.yaml` (27 apps besides
 the portal, PublicTransportationPlanner and TypeRacer the newest);
@@ -39,12 +45,21 @@ ProjectPortal's own half, once one app has the capability:
   `account_transfer`, its key works, the account is not the owner, a seat or
   a service account, and another active instance has the same app (matched
   by control app / base URL). The target picker lists only those instances.
-- Flow: create the account in the target instance's app (username, display
-  name, role, expiry from the manifest; a username taken there is refused
-  before anything is written), export, import with `dry_run` to show the plan
+- Which call: when both instances are in the same app container (the same
+  control app), one `POST /api/owner/instances/{iid}/users/{user_id}/move`
+  with the control key (capability `account_move`, INST-42 to INST-46): it
+  creates or merges the account, moves the data and deletes the source in
+  the app, with `dry_run` for the plan. Only when they are in different
+  containers, relay `export` into `import` (capability `account_transfer`)
+  as below.
+- Flow (two containers): pick the receiving account: the account the same person already has
+  in that instance's app (import merges into it), else create one (username,
+  display name, role, expiry from the manifest; a username taken there is
+  refused before anything is written); export, import with `dry_run` to show the plan
   (parts, clashes, `not_transferred`), confirm, export again and import for
   real, then delete the source account; on any failure before the delete,
-  delete the target account it made and leave the source untouched.
+  delete the target account if it made one and leave the source untouched.
+  Never keep a bundle once its import has answered (AUTH-88).
 - Journal it in `group_moves` (kind `account`) like the other moves, so a
   restart mid-way finishes or rolls back.
 - People: the new account is placed with the person in the target group who
