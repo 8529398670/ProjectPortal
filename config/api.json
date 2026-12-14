@@ -20746,6 +20746,225 @@
         "x-required-role": "owner"
       }
     },
+    "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/move": {
+      "post": {
+        "description": "Moves the account, with what it made in the app, into the same app in another instance, then deletes it here. What it owns alone moves; what it owns and shares is copied for it and stays with the others; what others own stays. Inside one app container the app moves it itself (account_move, with the app's control key); between two, the portal relays its export into an import (account_transfer). The app's owner, and the portal's own account, are refused.",
+        "operationId": "post_api_owner_instances_iid_directory_project_id_accounts_remote_user_id_move",
+        "parameters": [
+          {
+            "description": "The instance's id.",
+            "in": "path",
+            "name": "iid",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{12}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The app, in the instance's catalog.",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The account's id in the app.",
+            "in": "path",
+            "name": "remote_user_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "dry_run": {
+                    "description": "Say what would move, and change nothing.",
+                    "type": "boolean"
+                  },
+                  "into_remote_user_id": {
+                    "description": "An account of the app in the target instance to merge into. Left out: the move makes a new one there.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "on_name_clash": {
+                    "description": "When a moved record's name is taken in the target: suffix (default) renames it, merge joins them where the app can, skip leaves it out.",
+                    "enum": [
+                      "",
+                      "suffix",
+                      "merge",
+                      "skip"
+                    ],
+                    "type": "string"
+                  },
+                  "to_iid": {
+                    "description": "The instance to move the account into. It needs the same app in its catalog.",
+                    "pattern": "^[A-Za-z0-9_-]{12}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "dry_run",
+                  "to_iid"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "created": {
+                      "type": "boolean"
+                    },
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "not_transferred": {
+                      "items": {
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "reason"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "parts": {
+                      "items": {
+                        "properties": {
+                          "clashes": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "imported": {
+                            "type": "integer"
+                          },
+                          "merged": {
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "skipped": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "clashes",
+                          "imported",
+                          "merged",
+                          "name",
+                          "skipped"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "path": {
+                      "description": "move: the app moved it inside one container. relay: the portal carried it between two.",
+                      "enum": [
+                        "move",
+                        "relay"
+                      ],
+                      "type": "string"
+                    },
+                    "previewed": {
+                      "type": "boolean"
+                    },
+                    "remote_user_id": {
+                      "description": "The receiving account in the target app. 0 on a dry run that would make one.",
+                      "type": "integer"
+                    },
+                    "source_deleted": {
+                      "description": "false after a move that could not delete the source: it is then in both places.",
+                      "type": "boolean"
+                    },
+                    "to_project_id": {
+                      "description": "The app in the target instance's catalog.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "created",
+                    "dry_run",
+                    "not_transferred",
+                    "parts",
+                    "path",
+                    "previewed",
+                    "remote_user_id",
+                    "source_deleted",
+                    "to_project_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "424": {
+            "$ref": "#/components/responses/E424"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Move an app account to another instance",
+        "tags": [
+          "Instances"
+        ],
+        "x-required-role": "owner"
+      }
+    },
     "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/revoke-access": {
       "post": {
         "description": "End every session, login link and API key the account has there. It stays switched on; a new login link signs it back in.",

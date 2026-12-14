@@ -531,6 +531,9 @@ const Directory = {
     if ( this.mayMovePerson( entry ) ) {
       items.push( divider() , item( "box-arrow-right" , "directory.menu_move_instance" , () => this.movePerson( entry ) ) );
     }
+    if ( this.mayMoveAccount( entry ) ) {
+      items.push( divider() , item( "box-arrow-right" , "directory.menu_move_instance" , () => this.moveAccount( entry ) ) );
+    }
     if ( changes ) items.push( divider() , item( "trash" , "directory.menu_delete" , () => this.remove( entry ) , { danger: true } ) );
     return items;
   },
@@ -553,6 +556,70 @@ const Directory = {
   mayMovePerson( entry ) {
     const account = entry.account;
     return !entry.app && account.kind !== "owner" && account.kind !== "service" && this.moveTargets().length > 0;
+  },
+
+  // One app account, with what it made in the app, into the same app in
+  // another instance (POST .../accounts/{remote_user_id}/move): a dry run,
+  // its parts confirmed, then the move. The server picks the app's own move
+  // (one container) or a relay between two.
+  mayMoveAccount( entry ) {
+    return this.mayChange( entry ) && entry.account.kind !== "owner" && this.moveTargets().length > 0;
+  },
+
+  async moveAccount( entry ) {
+    const app = entry.app;
+    const id = entry.account.remote_user_id;
+    let choice = null;
+    const plan = await Dom.form( {
+      title: I18n.get( "directory.move_heading" ).replace( "{name}" , () => this.entryName( entry ) + " · " + this.entryApp( entry ) ),
+      submit: I18n.get( "groups.move_check" ),
+      fields: [
+        { name: "to" , label: I18n.get( "groups.move_to_label" ) , type: "select" , options: this.moveTargets() ,
+          help: this.say( "directory.move_account_help" , entry ) },
+        { name: "clash" , label: I18n.get( "directory.move_clash_label" ) , type: "select" , value: "suffix" , options: [
+          { value: "suffix" , label: I18n.get( "directory.move_clash_suffix" ) },
+          { value: "merge" , label: I18n.get( "directory.move_clash_merge" ) },
+          { value: "skip" , label: I18n.get( "directory.move_clash_skip" ) },
+        ] },
+      ],
+      save: async ( values ) => {
+        choice = values;
+        return Api.moveDirectoryAccount( this.iid , app.project_id , id , values.to , values.clash , true );
+      },
+    } );
+    if ( !plan || !choice ) return;
+    const target = this.instances.find( ( instance ) => instance.iid === choice.to );
+    if ( !( await Dom.confirm( this.movePlanText( entry , plan , target ? target.name : choice.to ) ) ) ) return;
+    let moved;
+    try {
+      moved = await Api.moveDirectoryAccount( this.iid , app.project_id , id , choice.to , choice.clash , false );
+    } catch ( error ) {
+      App.showError( error.message );
+      await this.reload();
+      return;
+    }
+    const done = this.say( moved.source_deleted ? "directory.move_done" : "directory.move_done_kept" , entry , { group: target ? target.name : choice.to } );
+    Dom.toast( done , moved.source_deleted ? "ok" : "warning" );
+    await this.reload();
+  },
+
+  // What a dry run said, as one question.
+  movePlanText( entry , plan , group ) {
+    const lines = [ this.say( "directory.move_confirm" , entry , { group: group } ) ];
+    if ( !plan.previewed ) lines.push( I18n.get( "directory.move_no_preview" ) );
+    const moving = plan.parts.filter( ( part ) => part.imported || part.merged || part.skipped );
+    moving.forEach( ( part ) => {
+      let line = "• " + part.name + ": " + I18n.get( "directory.move_part" ).replace( "{count}" , String( part.imported ) );
+      if ( part.merged ) line += ", " + I18n.get( "directory.move_part_merged" ).replace( "{count}" , String( part.merged ) );
+      if ( part.skipped ) line += ", " + I18n.get( "directory.move_part_skipped" ).replace( "{count}" , String( part.skipped ) );
+      lines.push( line );
+    } );
+    if ( plan.previewed && !moving.length ) lines.push( I18n.get( "directory.move_nothing" ) );
+    if ( plan.not_transferred.length ) {
+      lines.push( I18n.get( "directory.move_staying" ) );
+      plan.not_transferred.forEach( ( part ) => lines.push( "• " + part.name + ": " + part.reason ) );
+    }
+    return lines.join( "\n" );
   },
 
   movePerson( entry ) {

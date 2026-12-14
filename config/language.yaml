@@ -1361,6 +1361,23 @@ directory:
   menu_move_instance: "Move to another instance…"
   # {name} is the app's or the account's name.
   move_heading: "Move {name} to another instance"
+  # An app account's move. {name} is the account, {app} the app, {group} the
+  # instance it goes to.
+  move_account_help: "{name}'s account moves into {app} there, with what it made. Boards and other things only {name} has go along; what {name} shares is copied, and the others keep the original. Then the account here is deleted."
+  move_clash_label: "When a name is already taken there"
+  move_clash_suffix: "Keep both: add a suffix to the moved one"
+  move_clash_merge: "Merge into the existing one, where the app can"
+  move_clash_skip: "Keep theirs, leave the moved one out"
+  move_confirm: "Move {name}'s {app} account to {group}? The account here is deleted afterwards."
+  move_no_preview: "The two instances run in different containers, so a new account there cannot be previewed: everything the app can move will go."
+  # {count} is a number of records.
+  move_part: "{count} moving"
+  move_part_merged: "{count} merged"
+  move_part_skipped: "{count} left out"
+  move_nothing: "Nothing to move but the account itself."
+  move_staying: "Staying here:"
+  move_done: "{name}'s {app} account moved to {group}."
+  move_done_kept: "{name}'s {app} account moved to {group}, but the account here could not be deleted: delete it by hand."
   menu_delete: "Delete account…"
   # {app} is the app's name.
   link_copied: "Login link copied. It works once, for 15 minutes."

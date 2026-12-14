@@ -1335,6 +1335,14 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Role: apidoc.Owner,
 		Errors: []int{ 400 , 403 , 404 , 409 , 424 , 503 },
 	} , handlers.signInAsAccount , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/move" , apidoc.Op{
+		Summary: "Move an app account to another instance",
+		Description: "Moves the account, with what it made in the app, into the same app in another instance, then deletes it here. What it owns alone moves; what it owns and shares is copied for it and stays with the others; what others own stays. Inside one app container the app moves it itself (account_move, with the app's control key); between two, the portal relays its export into an import (account_transfer). The app's owner, and the portal's own account, are refused.",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 403 , 404 , 409 , 424 , 503 },
+	} , handlers.moveDirectoryAccount , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
 	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/revoke-access" , apidoc.Op{
 		Summary: "Sign an app account in an instance out everywhere",
 		Description: "End every session, login link and API key the account has there. It stays switched on; a new login link signs it back in.",

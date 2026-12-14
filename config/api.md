@@ -4449,6 +4449,7 @@ Move one account to another group (see POST /api/owner/groups/{iid}/move), answe
 | GET | [`/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/keys`](#get-apiownerinstancesiiddirectoryproject_idaccountsremote_user_idkeys) | An app account's API keys in an instance | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/keys/{key_id}/revoke`](#post-apiownerinstancesiiddirectoryproject_idaccountsremote_user_idkeyskey_idrevoke) | Revoke an app account's API key in an instance | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/login`](#post-apiownerinstancesiiddirectoryproject_idaccountsremote_user_idlogin) | Sign in to an app as one of its accounts | browser session only, the owner |
+| POST | [`/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/move`](#post-apiownerinstancesiiddirectoryproject_idaccountsremote_user_idmove) | Move an app account to another instance | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/revoke-access`](#post-apiownerinstancesiiddirectoryproject_idaccountsremote_user_idrevoke-access) | Sign an app account in an instance out everywhere | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/role`](#post-apiownerinstancesiiddirectoryproject_idaccountsremote_user_idrole) | Change an app account's role in an instance | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/enter`](#post-apiownerinstancesiidenter) | Go into an instance as its owner | browser session only, the owner |
@@ -5023,6 +5024,56 @@ A fresh login link for an account of an app in an instance: it works once, for 1
 |---|---|---|---|---|
 | `login_url` | string | yes |  | Open it to sign in to the project. It works once, for 15 minutes. A credential: treat it like a password. |
 | `project_id` | integer | yes |  |  |
+
+### POST /api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/move
+
+Move an app account to another instance
+
+Moves the account, with what it made in the app, into the same app in another instance, then deletes it here. What it owns alone moves; what it owns and shares is copied for it and stays with the others; what others own stays. Inside one app container the app moves it itself (account_move, with the app's control key); between two, the portal relays its export into an import (account_transfer). The app's owner, and the portal's own account, are refused.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 424, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+| `project_id` | path | integer | yes | at least 1 | The app, in the instance's catalog. |
+| `remote_user_id` | path | integer | yes | at least 1 | The account's id in the app. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `dry_run` | boolean | yes |  | Say what would move, and change nothing. |
+| `into_remote_user_id` | integer | no | at least 0 | An account of the app in the target instance to merge into. Left out: the move makes a new one there. |
+| `on_name_clash` | string | no | one of ``, `suffix`, `merge`, `skip` | When a moved record's name is taken in the target: suffix (default) renames it, merge joins them where the app can, skip leaves it out. |
+| `to_iid` | string | yes |  | The instance to move the account into. It needs the same app in its catalog. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `created` | boolean | yes |  |  |
+| `dry_run` | boolean | yes |  |  |
+| `not_transferred` | array of object | yes |  |  |
+| `not_transferred[].name` | string | yes |  |  |
+| `not_transferred[].reason` | string | yes |  |  |
+| `parts` | array of object | yes |  |  |
+| `parts[].clashes` | array of string | yes |  |  |
+| `parts[].imported` | integer | yes |  |  |
+| `parts[].merged` | integer | yes |  |  |
+| `parts[].name` | string | yes |  |  |
+| `parts[].skipped` | integer | yes |  |  |
+| `path` | string | yes | one of `move`, `relay` | move: the app moved it inside one container. relay: the portal carried it between two. |
+| `previewed` | boolean | yes |  |  |
+| `remote_user_id` | integer | yes |  | The receiving account in the target app. 0 on a dry run that would make one. |
+| `source_deleted` | boolean | yes |  | false after a move that could not delete the source: it is then in both places. |
+| `to_project_id` | integer | yes |  | The app in the target instance's catalog. |
 
 ### POST /api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/revoke-access
 

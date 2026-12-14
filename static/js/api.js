@@ -372,6 +372,9 @@ const Api = {
   revokeDirectoryAccess( iid , projectId , remoteUserId ) {
     return this.post( this.directoryAccountPath( iid , projectId , remoteUserId , "revoke-access" ) , {} );
   },
+  moveDirectoryAccount( iid , projectId , remoteUserId , toIID , onNameClash , dryRun ) {
+    return this.post( this.directoryAccountPath( iid , projectId , remoteUserId , "move" ) , { to_iid: toIID , on_name_clash: onNameClash , dry_run: dryRun } );
+  },
   deleteDirectoryAccount( iid , projectId , remoteUserId ) {
     return this.post( this.directoryAccountPath( iid , projectId , remoteUserId , "delete" ) , {} );
   },
