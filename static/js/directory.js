@@ -414,6 +414,21 @@ const Directory = {
 
   // --- the menu ---------------------------------------------------------------
 
+  // Fixed, so the menu escapes the grid's scroll box, and kept on screen by
+  // the window rather than by that box: measured against the box (Popper's
+  // default), a tall menu was flipped or pushed sideways to fit inside it.
+  menuPopper( defaults ) {
+    const edge = { boundary: document.documentElement , rootBoundary: "viewport" , padding: 8 };
+    const modifiers = defaults.modifiers.filter( ( m ) => m.name !== "preventOverflow" && m.name !== "flip" );
+    return Object.assign( {} , defaults , {
+      strategy: "fixed",
+      modifiers: modifiers.concat( [
+        { name: "preventOverflow" , options: Object.assign( { altAxis: true } , edge ) },
+        { name: "flip" , options: Object.assign( { fallbackPlacements: [ "top-start" , "bottom-end" , "top-end" ] } , edge ) },
+      ] ),
+    } );
+  },
+
   // A toggle with its menu beside it, filled in each time it opens, so it is
   // never stale and a grid of hundreds of chips builds no menus up front.
   withMenu( toggle , entry ) {
@@ -429,7 +444,7 @@ const Directory = {
     let menu = null;
     toggle.addEventListener( "click" , () => {
       if ( menu ) return;
-      menu = new bootstrap.Dropdown( toggle , { popperConfig: { strategy: "fixed" } } );
+      menu = new bootstrap.Dropdown( toggle , { popperConfig: Directory.menuPopper } );
       toggle.addEventListener( "show.bs.dropdown" , () => Dom.swap( list , ...this.menuItems( entry ) ) );
     } );
     // Closed before the item's own click: see Dom.rowMenu.

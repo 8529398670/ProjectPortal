@@ -1006,6 +1006,7 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .directory-seen { font-size: .75rem; color: var(--app-btn-secondary-text); }
 .directory-seen.is-idle { color: var(--app-btn-warning-text); }
 .directory-menu-toggle { flex: none; padding: .1rem .4rem; font-size: .75rem; }
+.directory-menu { max-height: calc( 100vh - 1rem ); overflow-y: auto; }
 .directory-menu .dropdown-header { font-size: .72rem; }
 
 .directory-layout { display: grid; grid-template-columns: minmax( 0 , 1fr ); gap: 1rem; align-items: start; }
