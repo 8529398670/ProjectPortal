@@ -759,8 +759,8 @@ const Directory = {
     const apps = data.apps.map( ( app ) => ( { app: app , shown: this.visible( app.accounts , query ) } ) )
       .filter( ( entry ) => !query || entry.shown.length > 0 );
     Dom.swap( Dom.get( "directory-apps" ) , ...( apps.length
-      ? apps.map( ( entry ) => this.appCard( entry.app , entry.shown , query ) )
-      : [ Dom.el( "p" , { class: "text-body-secondary" , text: I18n.get( query ? "directory.none_match" : "directory.no_apps" ) } ) ] ) );
+      ? apps.map( ( entry ) => Dom.el( "div" , { class: "col" , children: [ this.appCard( entry.app , entry.shown , query ) ] } ) )
+      : [ Dom.el( "p" , { class: "col-12 text-body-secondary" , text: I18n.get( query ? "directory.none_match" : "directory.no_apps" ) } ) ] ) );
   },
 
   renderStats( stats ) {
@@ -799,34 +799,23 @@ const Directory = {
       } ) );
     }
     if ( account.last_seen_at ) subtitle.push( Dom.el( "span" , { children: [ Dom.when( account.last_seen_at ) ] } ) );
+    if ( account.expired ) subtitle.unshift( Dom.el( "span" , { class: "directory-state-text is-expired" , text: I18n.get( "directory.expired" ) } ) );
+    else if ( account.disabled ) subtitle.unshift( Dom.el( "span" , { class: "directory-state-text" , text: I18n.get( "directory.off" ) } ) );
     const menuLabel = this.say( "directory.menu_label" , entry );
     return Dom.el( "li" , { class: "directory-row" + ( off ? " is-off" : "" ) , attrs: { "data-key": this.entryProject( entry ) + ":" + this.entryId( entry ) } , children: [
       this.avatar( name ),
-      Dom.el( "div" , { class: "directory-row-main min-w-0" , children: [
-        Dom.el( "div" , { class: "directory-row-name text-truncate" , text: name } ),
+      // Name, with what else is known on one line under it; every action,
+      // logging in included, is in the menu.
+      Dom.el( "div" , { class: "directory-row-main" , children: [
+        Dom.el( "div" , { class: "directory-row-name" , attrs: { title: name } , text: name } ),
         subtitle.length ? Dom.el( "div" , { class: "directory-row-sub" , children: subtitle } ) : null,
       ].filter( Boolean ) } ),
-      Dom.el( "div" , { class: "directory-row-tags" , children: [
-        Dom.el( "span" , { class: "directory-role directory-role-" + this.roleTone( account ) , text: this.roleText( account ) } ),
-        account.expired ? Dom.el( "span" , { class: "directory-state is-expired" , text: I18n.get( "directory.expired" ) } )
-          : account.disabled ? Dom.el( "span" , { class: "directory-state is-off" , text: I18n.get( "directory.off" ) } ) : null,
-      ].filter( Boolean ) } ),
-      this.mayLogIn( app , account ) ? Dom.el( "button" , {
-        class: "btn btn-sm btn-outline-primary directory-login",
-        attrs: { type: "button" , title: I18n.get( app ? "directory.login_title" : "directory.login_portal_title" )
-          .replace( /\{app\}/g , () => ( app ? app.project_name : "" ) ).replace( /\{name\}/g , () => name ) },
-        children: [
-          Dom.el( "i" , { class: "bi bi-box-arrow-in-right me-1" , attrs: { "aria-hidden": "true" } } ),
-          Dom.el( "span" , { text: I18n.get( "directory.login_button" ) } ),
-        ],
-        on: { click: () => this.signIn( entry ) },
-      } ) : null,
       this.withMenu( Dom.el( "button" , {
         class: "btn btn-sm btn-outline-secondary directory-menu-toggle",
         attrs: { type: "button" , title: menuLabel , "aria-label": menuLabel },
         children: [ Dom.el( "i" , { class: "bi bi-three-dots" , attrs: { "aria-hidden": "true" } } ) ],
       } ) , entry ),
-    ].filter( Boolean ) } );
+    ] } );
   },
 
   // Initials on a color picked from the name, so the same name always gets it.
