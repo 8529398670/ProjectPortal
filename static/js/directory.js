@@ -269,14 +269,17 @@ const Directory = {
     }
   },
 
-  setRole( entry , role ) {
+  // Every change asks first; only logging in and login links do not.
+  async setRole( entry , role ) {
+    const roleName = I18n.get( "directory.role_" + role ) || role;
+    if ( !( await Dom.confirm( this.say( "directory.role_confirm" , entry , { role: roleName } ) ) ) ) return;
     const where = [ this.iid , entry.app.project_id , entry.account.remote_user_id ];
     return this.act( () => Api.setDirectoryRole( ...where , role ) ,
       this.say( "directory.role_changed" , entry , { role: I18n.get( "directory.role_" + role ) || role } ) );
   },
 
   async switchOff( entry , off ) {
-    if ( off && !( await Dom.confirm( this.say( "directory.off_confirm" , entry ) ) ) ) return;
+    if ( !( await Dom.confirm( this.say( off ? "directory.off_confirm" : "directory.on_confirm" , entry ) ) ) ) return;
     return this.act( () => Api.setDirectoryDisabled( this.iid , entry.app.project_id , entry.account.remote_user_id , off ) ,
       this.say( off ? "directory.switched_off" : "directory.switched_on" , entry ) );
   },
@@ -298,30 +301,45 @@ const Directory = {
       value: String( days ),
       label: days ? I18n.get( "directory.expiry_days" ).replace( "{count}" , String( days ) ) : I18n.get( "directory.expiry_never" ),
     } ) );
-    const saved = await Dom.form( {
+    // The form only collects the choice; the change waits for the confirm.
+    const chosen = await Dom.form( {
       title: this.say( "directory.expiry_title" , entry ),
       submit: I18n.get( "directory.expiry_save" ),
       fields: [ { name: "days" , label: I18n.get( "directory.expiry_field" ) , type: "select" , options: options , value: "0" } ],
-      save: ( values ) => Api.setDirectoryExpiry( this.iid , entry.app.project_id , entry.account.remote_user_id , Number( values.days ) ),
+      save: ( values ) => values,
     } );
-    if ( saved ) await this.act( () => null , this.say( "directory.expiry_set" , entry ) );
+    if ( !chosen ) return;
+    const days = Number( chosen.days );
+    const question = days ? this.say( "directory.expiry_confirm_days" , entry , { count: days } ) : this.say( "directory.expiry_confirm_never" , entry );
+    if ( !( await Dom.confirm( question ) ) ) return;
+    await this.act( () => Api.setDirectoryExpiry( this.iid , entry.app.project_id , entry.account.remote_user_id , days ) ,
+      this.say( "directory.expiry_set" , entry ) );
   },
 
   async place( entry ) {
     const people = ( this.data.people || [] ).map( ( person ) => ( { value: String( person.id ) , label: person.display_name } ) );
     people.push( { value: "new" , label: I18n.get( "directory.place_new" ) } );
     const current = entry.account.person_id ? String( entry.account.person_id ) : people[ 0 ].value;
-    const placed = await Dom.form( {
+    const chosen = await Dom.form( {
       title: this.say( "directory.place_title" , entry ),
       submit: I18n.get( "directory.place_save" ),
       fields: [
         { name: "person" , label: I18n.get( "directory.place_person" ) , type: "select" , options: people , value: current },
         { name: "name" , label: I18n.get( "directory.place_new_name" ) , maxLength: 80 , value: this.entryName( entry ) , help: I18n.get( "directory.place_new_help" ) },
       ],
-      save: ( values ) => Api.placeDirectoryAccount( this.iid , this.entryProject( entry ) , this.entryId( entry ) ,
-        values.person === "new" ? 0 : Number( values.person ) , values.name ),
+      save: ( values ) => values,
     } );
-    if ( placed && placed.person ) await this.act( () => null , this.say( "directory.placed" , entry , { person: placed.person.display_name } ) );
+    if ( !chosen ) return;
+    const fresh = chosen.person === "new";
+    const pick = people.find( ( option ) => option.value === chosen.person );
+    const personName = fresh ? ( chosen.name || "" ).trim() || this.entryName( entry ) : ( pick ? pick.label : "" );
+    if ( !( await Dom.confirm( this.say( fresh ? "directory.place_confirm_new" : "directory.place_confirm" , entry , { person: personName } ) ) ) ) return;
+    let placed = null;
+    await this.act( async () => {
+      placed = await Api.placeDirectoryAccount( this.iid , this.entryProject( entry ) , this.entryId( entry ) ,
+        fresh ? 0 : Number( chosen.person ) , chosen.name );
+    } , this.say( "directory.placed" , entry , { person: personName } ) );
+    return placed;
   },
 
   // A new account on app for person, then its login link to hand them.
@@ -329,15 +347,20 @@ const Directory = {
     const roles = [ "user" , "admin" ].concat( app.can && app.can.viewer ? [ "viewer" ] : [] )
       .map( ( role ) => ( { value: role , label: I18n.get( "directory.role_" + role ) } ) );
     const names = { person: person.display_name , app: app.project_name };
-    const made = await Dom.form( {
+    const chosen = await Dom.form( {
       title: this.say( "directory.add_title" , null , names ),
       submit: I18n.get( "directory.add_save" ),
       fields: [ { name: "role" , label: I18n.get( "directory.add_role" ) , type: "select" , options: roles , value: "user" } ],
-      save: ( values ) => Api.createDirectoryAccount( this.iid , app.project_id , person.id , values.role ),
+      save: ( values ) => values,
     } );
-    if ( !made || !made.login_url ) return;
-    await this.act( () => null , this.say( "directory.added" , null , names ) );
-    await this.copy( made.login_url );
+    if ( !chosen ) return;
+    const roleName = I18n.get( "directory.role_" + chosen.role ) || chosen.role;
+    if ( !( await Dom.confirm( this.say( "directory.add_confirm" , null , Object.assign( { role: roleName } , names ) ) ) ) ) return;
+    let made = null;
+    await this.act( async () => {
+      made = await Api.createDirectoryAccount( this.iid , app.project_id , person.id , chosen.role );
+    } , this.say( "directory.added" , null , names ) );
+    if ( made && made.login_url ) await this.copy( made.login_url );
   },
 
   // --- the devices and keys dialog ----------------------------------------

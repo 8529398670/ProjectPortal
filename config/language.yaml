@@ -1372,6 +1372,17 @@ directory:
   off_confirm: "Switch {name} off on {app}? They are signed out there and cannot sign in until switched back on."
   revoke_confirm: "Sign {name} out everywhere on {app}? Every session, login link and API key they have there stops working."
   delete_confirm: "Delete {name} from {app} for good, with everything they have there? This cannot be undone."
+  on_confirm: "Switch {name} back on on {app}? They can sign in there again."
+  # {role} is the new role.
+  role_confirm: "Make {name} {role} on {app}?"
+  # {count} is a number of days.
+  expiry_confirm_days: "Make {name}'s account on {app} stop working in {count} days?"
+  expiry_confirm_never: "Make {name}'s account on {app} never expire?"
+  # {person} is the person's name.
+  place_confirm: "Place {name} on {app} with {person}?"
+  place_confirm_new: "Make a new person, {person}, and place {name} on {app} with them?"
+  # {person} is the person's name, {app} the app's, {role} the role.
+  add_confirm: "Make {person} a new {role} account on {app}?"
   expiry_title: "When should {name}'s account on {app} stop working?"
   expiry_field: "Stops working"
   expiry_never: "Never"
