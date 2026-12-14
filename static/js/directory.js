@@ -460,7 +460,7 @@ const Directory = {
 
   // A toggle with its menu beside it, filled in each time it opens, so it is
   // never stale and a grid of hundreds of chips builds no items up front.
-  withMenu( toggle , entry ) {
+  withMenu( toggle , entry , build ) {
     const list = Dom.el( "ul" , { class: "dropdown-menu directory-menu" } );
     const holder = Dom.el( "span" , { class: "dropdown d-inline-block" , children: [ toggle , list ] } );
     toggle.setAttribute( "aria-expanded" , "false" );
@@ -471,7 +471,7 @@ const Directory = {
     // toggle and would open a default, empty menu first.
     toggle.setAttribute( "data-bs-toggle" , "dropdown" );
     const menu = new bootstrap.Dropdown( toggle , { popperConfig: Directory.menuPopper } );
-    toggle.addEventListener( "show.bs.dropdown" , () => Dom.swap( list , ...this.menuItems( entry ) ) );
+    toggle.addEventListener( "show.bs.dropdown" , () => Dom.swap( list , ...( build ? build() : this.menuItems( entry ) ) ) );
     // Closed before the item's own click: see Dom.rowMenu.
     list.addEventListener( "click" , ( event ) => {
       if ( !event.target.closest( "button" ) ) return;
@@ -528,8 +528,110 @@ const Directory = {
     if ( account.kind !== "service" && !account.portal && account.kind !== "owner" ) {
       items.push( divider() , item( "person-plus" , account.person_id ? "directory.menu_move" : "directory.menu_place" , () => this.place( entry ) ) );
     }
+    if ( this.mayMovePerson( entry ) ) {
+      items.push( divider() , item( "box-arrow-right" , "directory.menu_move_instance" , () => this.movePerson( entry ) ) );
+    }
     if ( changes ) items.push( divider() , item( "trash" , "directory.menu_delete" , () => this.remove( entry ) , { danger: true } ) );
     return items;
+  },
+
+  // --- moving to another instance --------------------------------------------
+  //
+  // One app or one portal account at a time, through the same route as the
+  // Groups screen's Move (POST /api/owner/groups/{iid}/move): a dry run first,
+  // its plan confirmed, then the move. A person moved gets a one-use login link
+  // in the other instance, shown here to hand over.
+
+  moveTargets() {
+    return this.instances
+      .filter( ( instance ) => instance.iid !== this.iid )
+      .map( ( instance ) => ( { value: instance.iid , label: instance.name } ) );
+  },
+
+  // A portal account other than the owner seat or a service account. The
+  // server refuses the instance's last admin with its reason.
+  mayMovePerson( entry ) {
+    const account = entry.account;
+    return !entry.app && account.kind !== "owner" && account.kind !== "service" && this.moveTargets().length > 0;
+  },
+
+  movePerson( entry ) {
+    return this.move( this.entryName( entry ) , [] , [ entry.account.id ] );
+  },
+
+  moveApp( app ) {
+    return this.move( app.project_name , [ app.project_id ] , [] );
+  },
+
+  // The menu on an app's column head or card head.
+  appMenu( app , toggle ) {
+    return this.withMenu( toggle , null , () => [ Dom.el( "li" , { children: [ Dom.el( "h6" , { class: "dropdown-header text-truncate" , text: app.project_name } ) ] } ),
+      Dom.el( "li" , { children: [ Dom.el( "button" , {
+        class: "dropdown-item",
+        attrs: this.moveTargets().length ? { type: "button" } : { type: "button" , disabled: "" },
+        children: [
+          Dom.el( "i" , { class: "bi bi-box-arrow-right me-2" , attrs: { "aria-hidden": "true" } } ),
+          Dom.el( "span" , { text: I18n.get( "directory.menu_move_instance" ) } ),
+        ],
+        on: { click: () => this.moveApp( app ) },
+      } ) ] } ) ] );
+  },
+
+  appMenuToggle( app , extra ) {
+    const label = I18n.get( "ui.more_actions" ).replace( "{name}" , () => app.project_name );
+    return this.appMenu( app , Dom.el( "button" , {
+      class: "btn btn-sm btn-outline-secondary directory-app-menu" + ( extra ? " " + extra : "" ),
+      attrs: { type: "button" , title: label , "aria-label": label },
+      children: [ Dom.el( "i" , { class: "bi bi-three-dots" , attrs: { "aria-hidden": "true" } } ) ],
+    } ) );
+  },
+
+  async move( name , projectIDs , userIDs ) {
+    const from = this.iid;
+    let to = null;
+    const plan = await Dom.form( {
+      title: I18n.get( "directory.move_heading" ).replace( "{name}" , () => name ),
+      submit: I18n.get( "groups.move_check" ),
+      fields: [
+        { name: "to" , label: I18n.get( "groups.move_to_label" ) , type: "select" , options: this.moveTargets() ,
+          help: I18n.get( projectIDs.length ? "groups.move_apps_help" : "groups.move_people_help" ) },
+      ],
+      save: async ( values ) => {
+        to = values.to;
+        return Api.moveGroup( from , to , projectIDs , userIDs , true );
+      },
+    } );
+    if ( !plan || !to ) return;
+    if ( !( await Dom.confirm( Groups.planText( plan ) ) ) ) return;
+    let moved;
+    try {
+      moved = await Api.moveGroup( from , to , projectIDs , userIDs , false );
+    } catch ( error ) {
+      App.showError( error.message );
+      await this.reload();
+      return;
+    }
+    const title = I18n.get( "groups.moved_notice" ).replace( "{name}" , () => moved.to_name ).replace( /:$/ , "" );
+    if ( moved.links.length ) {
+      this.showInfo( title , moved.links.map( ( link ) => {
+        const url = new URL( link.login_path , window.location.href ).href;
+        return this.infoRow( link.name , [ Dom.el( "span" , { class: "font-monospace text-break" , text: url } ) ] , [
+          Dom.el( "button" , { class: "btn btn-sm btn-outline-secondary" , attrs: { type: "button" } , text: I18n.get( "ui.copy" ) , on: { click: () => this.copy( url ) } } ),
+        ] );
+      } ) );
+    } else {
+      Dom.toast( title + ": " + moved.apps.map( ( app ) => app.name ).join( ", " ) , "ok" );
+    }
+    await this.reload();
+  },
+
+  // After a move: the counts on the instance tabs and this instance's list.
+  async reload() {
+    try {
+      await this.load();
+    } catch ( error ) {
+      App.showError( error.message );
+    }
   },
 
   // --- what is shown -------------------------------------------------------
@@ -699,7 +801,11 @@ const Directory = {
     Dom.swap( Dom.get( "directory-grid-head" ) , Dom.el( "tr" , { children: [
       Dom.el( "th" , { attrs: { scope: "col" } , children: [ this.sortButton( "name" , I18n.get( "directory.col_person" ) ) ] } ),
       columnHead( portalIcon , I18n.get( "directory.col_portal" ) , false ),
-      ...data.apps.map( ( app ) => columnHead( this.appIcon( app ) , app.project_name , app.key_status && app.key_status !== "ok" ) ),
+      ...data.apps.map( ( app ) => {
+        const head = columnHead( this.appIcon( app ) , app.project_name , app.key_status && app.key_status !== "ok" );
+        head.firstChild.appendChild( this.appMenuToggle( app , "directory-col-menu" ) );
+        return head;
+      } ),
       Dom.el( "th" , { attrs: { scope: "col" } , children: [ this.sortButton( "seen" , I18n.get( "directory.col_last_active" ) ) ] } ),
     ] } ) );
 
@@ -879,6 +985,7 @@ const Directory = {
           Dom.el( "i" , { class: "bi bi-exclamation-triangle me-1" , attrs: { "aria-hidden": "true" } } ),
           Dom.el( "span" , { text: I18n.get( "directory.key_problem" ) } ),
         ] } ) : null,
+        this.appMenuToggle( app , "directory-menu-toggle" ),
       ].filter( Boolean ) } ),
       Dom.el( "ul" , { class: "directory-list" , children: this.rows( shown , query , app ) } ),
     ] } ) ] } );

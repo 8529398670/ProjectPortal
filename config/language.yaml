@@ -1358,6 +1358,9 @@ directory:
   menu_revoke: "Sign out everywhere"
   menu_place: "Place with a person…"
   menu_move: "Move to another person…"
+  menu_move_instance: "Move to another instance…"
+  # {name} is the app's or the account's name.
+  move_heading: "Move {name} to another instance"
   menu_delete: "Delete account…"
   # {app} is the app's name.
   link_copied: "Login link copied. It works once, for 15 minutes."
