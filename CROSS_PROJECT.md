@@ -23,7 +23,10 @@ of one instance and into another: capability `account_transfer`, with
 `POST /api/admin/users/{user_id}/import`, the portal relaying between them.
 The contract and the template work are in `PROMPT-account-transfer.md` (not
 started as of this entry). It builds on the `user_data_copy` registry. After
-it lands, each app needs:
+it lands, each app needs the steps below. The app list is the
+`project_portal` section of `~/WORKSPACE/PROJECTS/MAP.yaml` (27 apps besides
+the portal, PublicTransportationPlanner and TypeRacer the newest);
+IOSWebAppPushNotifications is still on contract v1 and goes last. For each:
 1. the webserver-upgrade that brings the two routes and the registry's
    `Export`/`Import`;
 2. `Export`/`Import` on each part it registered with a custom `Copy` (parts
