@@ -204,7 +204,7 @@ const Projects = {
       class: "btn btn-primary btn-sm",
       attrs: { type: "button" },
       children: [ Dom.el( "i" , { class: "bi bi-plus-lg me-1" , attrs: { "aria-hidden": "true" } } ) , Dom.el( "span" , { text: I18n.get( "projects.join_button" ) } ) ],
-      on: { click: ( event ) => this.go( event , () => Api.joinProject( project.id ) , event.ctrlKey || event.metaKey || event.shiftKey ) },
+      on: { click: () => this.go( () => Api.joinProject( project.id ) ) },
     } );
     if ( !project.ready ) {
       join.classList.add( "disabled" );
@@ -253,7 +253,7 @@ const Projects = {
       class: "btn btn-outline-primary btn-sm",
       attrs: { type: "button" , title: I18n.get( "projects.sign_in_hint" ) },
       children: [ Dom.el( "i" , { class: "bi bi-box-arrow-in-right me-1" , attrs: { "aria-hidden": "true" } } ) , Dom.el( "span" , { text: I18n.get( "projects.sign_in_button" ) } ) ],
-      on: { click: ( event ) => this.go( event , () => Api.openProject( project.id ) , true ) },
+      on: { click: () => this.go( () => Api.openProject( project.id ) ) },
     } );
     const leave = this.menuItem( "bi-box-arrow-left" , I18n.get( "projects.leave_button" ) , () => this.onLeave( project ) );
     leave.classList.add( "btn-outline-danger" );
@@ -280,10 +280,12 @@ const Projects = {
 
   // Asks for a link and opens it in a new tab, so the portal stays where it
   // is. The tab has to be opened now, before the await, or the browser takes
-  // it for a popup. Join (newTab false) still goes there in this tab.
-  async go( event , ask , newTab ) {
-    const tab = newTab ? window.open( "about:blank" , "_blank" ) : null;
-    if ( newTab && tab ) window.focus();
+  // it for a popup. Where the browser blocks it anyway, this tab goes there.
+  // The browser decides whether the new tab comes to the front; focus() only
+  // asks to stay here.
+  async go( ask ) {
+    const tab = window.open( "about:blank" , "_blank" );
+    if ( tab ) window.focus();
     try {
       const answer = await ask();
       if ( tab ) {
