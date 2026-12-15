@@ -260,7 +260,7 @@
       -->
       <section id="signed-in" hidden>
         <!-- Every project you may use, as tiles; see projects.js. -->
-        <section class="view" data-view="projects" data-path="/projects" id="projects-panel">
+        <section class="view view-fluid" data-view="projects" data-path="/projects" id="projects-panel">
           <h2 class="view-title" data-i18n="projects.heading"></h2>
           <p class="view-description" data-i18n="projects.description"></p>
 
@@ -296,7 +296,7 @@
           <section class="card">
             <div class="card-body">
               <h3 class="card-title" data-i18n="projects.mine_heading"></h3>
-              <div id="my-projects" class="row row-cols-1 row-cols-md-2 row-cols-xxl-3 g-3"></div>
+              <div id="my-projects" class="project-grid"></div>
               <p id="my-projects-empty" class="text-body-secondary mb-0" hidden></p>
             </div>
           </section>
@@ -305,7 +305,7 @@
             <div class="card-body">
               <h3 class="card-title" data-i18n="projects.available_heading"></h3>
               <p class="text-body-secondary" data-i18n="projects.available_description"></p>
-              <div id="available-projects" class="row row-cols-1 row-cols-md-2 row-cols-xxl-3 g-3"></div>
+              <div id="available-projects" class="project-grid"></div>
             </div>
           </section>
         </section>

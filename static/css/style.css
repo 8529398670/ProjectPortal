@@ -552,6 +552,8 @@ html { scrollbar-gutter: stable; overflow-anchor: auto; }
 .view.view-narrow { max-width: 48rem; }
 .view.view-wide { max-width: 80rem; }
 .view.view-full { max-width: 120rem; }
+/* No cap: only for a grid that adds columns as the window widens. */
+.view.view-fluid { max-width: none; }
 .view-title { margin: 0; font-size: 1.5rem; color: var(--app-second-text); }
 .view-description { margin: -0.5rem 0 0; color: var(--bs-secondary-color); }
 .view .card-title { font-size: 1.1rem; font-weight: 600; margin-bottom: 0.75rem; }
@@ -890,6 +892,8 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
   }
 }
 
+/* The project tiles: as many columns as fit, however wide the window. */
+.project-grid { display: grid; grid-template-columns: repeat( auto-fill , minmax( min( 100% , 18rem ) , 1fr ) ); gap: 1rem; }
 /* Project tiles (projects.js): a colored square with the project's icon. */
 .project-icon {
   --project-color: var(--bs-primary);
