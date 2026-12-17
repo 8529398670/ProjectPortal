@@ -488,6 +488,15 @@ func LinkMemberships( store *db.Store ) ( linked int , err error ) {
 	return
 }
 
+// AccountNameOr is an account's name as the last people-sync saw it, or
+// fallback when it has not seen the account.
+func AccountNameOr( store *db.Store , account Account , fallback string ) ( name string ) {
+	name = fallback
+	snapshot := &AccountSnapshot{}
+	if store.Get( db.BucketAccountSnapshots , []byte( account.Key() ) , snapshot ) == nil && snapshot.DisplayName != "" { name = snapshot.DisplayName }
+	return
+}
+
 // AccountLabel is how an account reads in messages: "name (project 3, #12)".
 func AccountLabel( snapshot *AccountSnapshot , account Account ) ( label string ) {
 	name := "?"

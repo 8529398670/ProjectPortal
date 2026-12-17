@@ -602,6 +602,14 @@ func ( handlers *Handlers ) ownerLink( c fiber.Ctx , project *models.Project ) (
 	return
 }
 
+// remoteNameOf is an account's name on a project as the last people-sync saw
+// it, or the person's name here until one has.
+func ( handlers *Handlers ) remoteNameOf( c fiber.Ctx , project *models.Project , remote_user_id uint64 , user *models.User ) ( name string ) {
+	account := models.Account{ ProjectID: project.ID , RemoteUserID: remote_user_id }
+	name = models.AccountNameOr( handlers.store( c ) , account , user.DisplayName )
+	return
+}
+
 // joinAsOwner is Join for the portal's owner: on as the project's owner. A
 // membership they left earlier is put back, pointed at the owner.
 func ( handlers *Handlers ) joinAsOwner( c fiber.Ctx , project *models.Project , user *models.User , existing *models.Membership ) ( reply *projectLinkReply , err error ) {
@@ -610,7 +618,7 @@ func ( handlers *Handlers ) joinAsOwner( c fiber.Ctx , project *models.Project ,
 	membership := models.Membership{ UserID: user.ID , ProjectID: project.ID }
 	if existing != nil { membership = *existing }
 	membership.LeftAt , membership.Via , membership.RemoteExpiresAt = nil , models.ViaOwner , nil
-	membership.RemoteUserID , membership.RemoteName , membership.RemoteRole = link.RemoteUserID , user.DisplayName , remoteRoleAdmin
+	membership.RemoteUserID , membership.RemoteName , membership.RemoteRole = link.RemoteUserID , handlers.remoteNameOf( c , project , link.RemoteUserID , user ) , remoteRoleAdmin
 	if _ , err = models.AddMembership( handlers.store( c ) , membership , true ); err != nil { return }
 	_ = models.MarkOpened( handlers.store( c ) , user.ID , project.ID )
 	handlers.audit( c , logs.KindAdmin , "project joined as its owner" , fiber.Map{ "project_id": project.ID , "user_id": user.ID , "remote_user_id": link.RemoteUserID } )
@@ -627,7 +635,7 @@ func ( handlers *Handlers ) openAsOwner( c fiber.Ctx , project *models.Project ,
 	if refused != nil { return nil , refused }
 	if membership.Via != models.ViaOwner || membership.RemoteUserID != link.RemoteUserID {
 		moved := *membership
-		moved.Via , moved.RemoteUserID , moved.RemoteName , moved.RemoteRole , moved.RemoteExpiresAt = models.ViaOwner , link.RemoteUserID , user.DisplayName , remoteRoleAdmin , nil
+		moved.Via , moved.RemoteUserID , moved.RemoteName , moved.RemoteRole , moved.RemoteExpiresAt = models.ViaOwner , link.RemoteUserID , handlers.remoteNameOf( c , project , link.RemoteUserID , user ) , remoteRoleAdmin , nil
 		if _ , err = models.AddMembership( handlers.store( c ) , moved , true ); err != nil { return }
 		handlers.audit( c , logs.KindAdmin , "project moved onto its owner" , fiber.Map{ "project_id": project.ID , "from_remote_user_id": membership.RemoteUserID , "remote_user_id": link.RemoteUserID } )
 	}

@@ -253,6 +253,42 @@ func SyncRemoteAccount( store *db.Store , project_id uint64 , remote_user_id uin
 	return
 }
 
+// SyncRemoteNames puts the names a project's accounts have now (by account
+// id) on the memberships the portal signs in with its own key. One with a
+// personal key follows that key's account instead (SetKeyAccountName).
+func SyncRemoteNames( store *db.Store , project_id uint64 , names map[uint64]string ) ( err error ) {
+	err = store.Write( func( tx *db.Tx ) ( tx_err error ) {
+		changed := []*Membership{}
+		tx_err = tx.ForEach( db.BucketMemberships , func() any { return &Membership{} } , func( key []byte , item any ) bool {
+			membership := item.( *Membership )
+			if membership.ProjectID != project_id || membership.PersonalKey != "" || membership.RemoteUserID == 0 { return true }
+			name := names[ membership.RemoteUserID ]
+			if name == "" || name == membership.RemoteName { return true }
+			membership.RemoteName = name
+			changed = append( changed , membership )
+			return true
+		} )
+		if tx_err != nil { return }
+		for _ , membership := range changed {
+			if tx_err = tx.Put( db.BucketMemberships , membershipKey( membership.UserID , membership.ProjectID ) , membership ); tx_err != nil { return }
+		}
+		return
+	} )
+	return
+}
+
+// SetKeyAccountName records the name of the account a personal key acts as.
+// sealed_key is the key that was asked about: when the membership has
+// another by now, or is gone, nothing changes.
+func SetKeyAccountName( store *db.Store , user_id uint64 , project_id uint64 , sealed_key string , name string ) ( err error ) {
+	_ , err = updateMembership( store , user_id , project_id , func( membership *Membership ) ( mutate_err error ) {
+		if name != "" && membership.PersonalKey == sealed_key { membership.RemoteName = name }
+		return
+	} )
+	if errors.Is( err , db.ErrNotFound ) { err = nil }
+	return
+}
+
 // ForgetRemoteAccount removes every membership pointing at an account that
 // was deleted on the project.
 func ForgetRemoteAccount( store *db.Store , project_id uint64 , remote_user_id uint64 ) ( removed int , err error ) {

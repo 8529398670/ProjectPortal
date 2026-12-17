@@ -21,7 +21,8 @@ const maxUserPages = 50
 // SyncPeople refreshes what the portal knows of every account: its own users,
 // and each project's accounts and (with admin_sessions) their devices. A
 // project it cannot reach keeps what the last sync saw. Then accounts that
-// memberships tie to a portal user are linked to them.
+// memberships tie to a portal user are linked to them, and each membership
+// takes the name its account has on the project now.
 func SyncPeople( store *db.Store , secret_key string ) ( accounts int , err error ) {
 	here , err := portalSnapshots( store )
 	if err != nil { return }
@@ -32,6 +33,7 @@ func SyncPeople( store *db.Store , secret_key string ) ( accounts int , err erro
 	live := map[uint64]bool{}
 	for _ , project := range projects {
 		live[ project.ID ] = true
+		err = errors.Join( err , syncKeyAccountNames( store , secret_key , project ) )
 		// No working key: nothing to ask with. What the last sync saw stays.
 		if project.AdminKey == "" || project.KeyStatus != models.KeyOK { continue }
 		snapshots , sync_err := projectSnapshots( secret_key , project )
@@ -44,6 +46,9 @@ func SyncPeople( store *db.Store , secret_key string ) ( accounts int , err erro
 			continue
 		}
 		accounts += len( snapshots )
+		names := map[uint64]string{}
+		for _ , snapshot := range snapshots { names[ snapshot.Account.RemoteUserID ] = snapshot.DisplayName }
+		err = errors.Join( err , models.SyncRemoteNames( store , project.ID , names ) )
 	}
 	// Projects deleted since: their accounts are gone with them.
 	if book , read_err := models.ReadPeople( store ); read_err == nil {
@@ -57,6 +62,25 @@ func SyncPeople( store *db.Store , secret_key string ) ( accounts int , err erro
 	}
 	_ , link_err := models.LinkMemberships( store )
 	err = errors.Join( err , link_err )
+	return
+}
+
+// syncKeyAccountNames refreshes the name on each membership that signs in with
+// the person's own key, by asking the project who that key is. A key that
+// gets no answer keeps the name it had: opening the project reports why.
+func syncKeyAccountNames( store *db.Store , secret_key string , project *models.Project ) ( err error ) {
+	members , err := models.MembersOf( store , project.ID )
+	if err != nil { return }
+	for _ , membership := range members {
+		if membership.PersonalKey == "" { continue }
+		key , open_err := models.OpenRemoteKey( secret_key , membership.PersonalKey )
+		if open_err != nil { continue }
+		ctx , cancel := context.WithTimeout( context.Background() , syncTimeout )
+		me , ask_err := remote.CheckKey( ctx , project.BaseURL , key )
+		cancel()
+		if ask_err != nil || me.DisplayName == membership.RemoteName { continue }
+		err = errors.Join( err , models.SetKeyAccountName( store , membership.UserID , project.ID , membership.PersonalKey , me.DisplayName ) )
+	}
 	return
 }
 

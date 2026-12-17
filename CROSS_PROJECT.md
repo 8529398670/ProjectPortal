@@ -341,7 +341,7 @@ fix below, one app at a time as they come up.
 
 ---
 
-## Rook (`~/WORKSPACE/PROJECTS/Games/Rook`)
+## Rook (`~/WORKSPACE/PROJECTS/Rook`)
 
 ### 2026-11-22, fixed here: any admin may run accounts, so the portal's own admin works
 Manage project answered "forbidden (403)": every `/api/admin/users*` route had
