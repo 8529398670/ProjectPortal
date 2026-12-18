@@ -65,6 +65,8 @@ Usage:
   create-key      -user-id 3 -name "CI" [-role user] [-days 90]
   portal-connect  [-name ProjectPortal] [-days 365]   ProjectPortal's own account and admin key
   list-projects                      the catalog: id, name, address, key status
+  sync-instance-names [--dry-run] [iid ...]
+                                     give each group's app instances the group's name
   set-project-key -project 3         a project's admin key, read from stdin
   revoke-key      -key-id abc123     kill one API key now, keep its record
   delete-key      -key-id abc123     kill one API key now and remove its record
@@ -230,9 +232,9 @@ func Run( arguments []string ) ( err error ) {
 	// The owner's account lives in control.db, so these never take their
 	// scope from the instance flag's absence.
 	switch command {
-	case "bootstrap-admin" , "transfer-owner" , "list-instances":
+	case "bootstrap-admin" , "transfer-owner" , "list-instances" , "sync-instance-names":
 		if scope == "" { scope = instances.ControlScope }
-		if command != "list-instances" && scope != instances.ControlScope {
+		if command != "list-instances" && command != "sync-instance-names" && scope != instances.ControlScope {
 			err = fmt.Errorf( "%s acts on the owner's account, so it takes no --instance other than c" , command )
 			return
 		}
@@ -278,6 +280,8 @@ func Run( arguments []string ) ( err error ) {
 		err = commandPortalConnect( back , cfg , rest )
 	case "list-projects":
 		err = commandListProjects( back )
+	case "sync-instance-names":
+		err = commandSyncInstanceNames( back , rest )
 	case "set-project-key":
 		err = commandSetProjectKey( back , cfg , rest )
 	case "revoke-key":

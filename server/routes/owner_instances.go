@@ -19,6 +19,7 @@ import (
 	instances "projectportal/server/instances"
 	logs "projectportal/server/logs"
 	models "projectportal/server/models"
+	portal "projectportal/server/portal"
 	remote "projectportal/server/remote"
 	security "projectportal/server/security"
 )
@@ -227,7 +228,19 @@ func ( handlers *Handlers ) renameInstance( c fiber.Ctx , in *renameInstanceRequ
 		err = instanceRefusal( change_err )
 		return
 	}
-	handlers.audit( c , logs.KindAdmin , "instance renamed" , fiber.Map{ "instance": in.IID , "name": in.Name } )
+	detail := fiber.Map{ "instance": in.IID , "name": in.Name }
+	// A group has one name: its instance in each app follows the portal's.
+	if synced , sync_err := portal.SyncNames( handlers.Instances , handlers.cfg().SecretKey , []string{ in.IID } , false ); sync_err == nil {
+		renamed , failed := []string{} , []string{}
+		for _ , row := range synced {
+			if row.Renamed { renamed = append( renamed , row.App ) }
+			if row.Error != "" { failed = append( failed , row.App + ": " + row.Error ) }
+		}
+		detail[ "apps_renamed" ] , detail[ "apps_failed" ] = renamed , failed
+	} else {
+		detail[ "apps_failed" ] = sync_err.Error()
+	}
+	handlers.audit( c , logs.KindAdmin , "instance renamed" , detail )
 	reply = &okReply{ Ok: true }
 	return
 }

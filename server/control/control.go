@@ -244,6 +244,7 @@ func ( server *Server ) routes() ( handler http.Handler ) {
 	mux.HandleFunc( "POST /v1/invite-links" , server.handleCreateInviteLink )
 	mux.HandleFunc( "POST /v1/backup" , server.handleBackup )
 	mux.HandleFunc( "POST /v1/instances/restore" , server.handleRestoreInstance )
+	mux.HandleFunc( "POST /v1/instances/sync-names" , server.handleSyncNames )
 	handler = mux
 	return
 }

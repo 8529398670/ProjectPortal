@@ -130,3 +130,28 @@ func ( client *Client ) SetProjectKey( which string , key string ) ( row Project
 	err = client.do( http.MethodPost , "/v1/projects/key" , SetProjectKeyRequest{ Project: which , AdminKey: key } , &row )
 	return
 }
+
+// SyncNamesRequest is the body of POST /v1/instances/sync-names.
+type SyncNamesRequest struct {
+	IIDs []string `json:"iids,omitempty"`
+	Dry  bool     `json:"dry,omitempty"`
+}
+
+// handleSyncNames gives each group's app instances the group's name, or
+// with dry only reports which differ (`manage sync-instance-names`).
+func ( server *Server ) handleSyncNames( w http.ResponseWriter , r *http.Request ) {
+	body := SyncNamesRequest{}
+	if decodeBody( w , r , &body ) == false { return }
+	rows , err := portal.SyncNames( server.instances , server.cfg().SecretKey , body.IIDs , body.Dry )
+	if err != nil {
+		writeError( w , http.StatusInternalServerError , err.Error() )
+		return
+	}
+	writeJSON( w , http.StatusOK , rows )
+}
+
+// SyncNames is `manage sync-instance-names` over the socket.
+func ( client *Client ) SyncNames( iids []string , dry bool ) ( rows []portal.NameSync , err error ) {
+	err = client.send( client.long , http.MethodPost , "/v1/instances/sync-names" , SyncNamesRequest{ IIDs: iids , Dry: dry } , &rows )
+	return
+}

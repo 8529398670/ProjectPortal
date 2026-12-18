@@ -63,3 +63,38 @@ func commandSetProjectKey( back backend , cfg *config.Config , arguments []strin
 	fmt.Printf( "admin key set for #%d %s (%s)\n" , row.ID , row.Name , row.BaseURL )
 	return
 }
+
+// commandSyncInstanceNames gives every group's app instances the group's
+// name. It needs the running server, which holds the control keys open and
+// can reach the apps.
+func commandSyncInstanceNames( back backend , arguments []string ) ( err error ) {
+	set := flag.NewFlagSet( "sync-instance-names" , flag.ExitOnError )
+	dry := set.Bool( "dry-run" , false , "only show which app instances differ" )
+	set.Parse( arguments )
+	b , ok := back.( *controlBackend )
+	if ok == false {
+		err = fmt.Errorf( "sync-instance-names needs the server running" )
+		return
+	}
+	rows , err := b.client.SyncNames( set.Args() , *dry )
+	if err != nil { return }
+	changed , failed := 0 , 0
+	for _ , row := range rows {
+		state := "ok"
+		switch {
+		case row.Error != "":
+			state , failed = "error: " + row.Error , failed + 1
+		case row.Skipped != "":
+			state = "skipped: " + row.Skipped
+		case row.Renamed:
+			state , changed = "renamed from " + row.Was , changed + 1
+		case row.Was != row.Group:
+			state , changed = "would rename from " + row.Was , changed + 1
+		}
+		fmt.Printf( "%-14s %-12s %-32s %-14s %s\n" , row.IID , row.Group , row.App , row.Scope , state )
+	}
+	verb := "renamed"
+	if *dry { verb = "to rename" }
+	fmt.Printf( "%d app instances, %d %s, %d failed\n" , len( rows ) , changed , verb , failed )
+	return
+}

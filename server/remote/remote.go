@@ -488,3 +488,11 @@ func CreateInstance( ctx context.Context , base_url string , control_key string 
 	made = reply
 	return
 }
+
+// RenameInstance renames one of the app's instances with a control key
+// (POST /api/owner/instances/{iid}/rename), so a group keeps one name in
+// every app.
+func RenameInstance( ctx context.Context , base_url string , control_key string , iid string , name string ) ( err error ) {
+	err = call( ctx , base_url , control_key , http.MethodPost , "/api/owner/instances/" + net_url.PathEscape( iid ) + "/rename" , map[string]any{ "name": name } , nil )
+	return
+}

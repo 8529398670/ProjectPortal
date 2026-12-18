@@ -125,3 +125,17 @@ func TestInstanceRefusalsAreWorded( t *testing.T ) {
 		}
 	}
 }
+
+func TestRenameInstance( t *testing.T ) {
+	var sent , auth string
+	base := fakeApp( t , map[string]func( http.ResponseWriter , *http.Request ){
+		"POST /api/owner/instances/i9/rename": func( w http.ResponseWriter , r *http.Request ) {
+			auth = r.Header.Get( "Authorization" )
+			raw , _ := io.ReadAll( r.Body )
+			sent = string( raw )
+			answer( 200 , `{"ok":true}` )( w , r )
+		},
+	} )
+	if err := RenameInstance( context.Background() , base , "c.k.secret" , "i9" , "Family" ); err != nil { t.Fatal( err ) }
+	if auth != "Bearer c.k.secret" || strings.Contains( sent , `"name":"Family"` ) == false { t.Fatalf( "sent %q %s" , auth , sent ) }
+}
