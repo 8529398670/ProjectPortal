@@ -65,7 +65,7 @@ func commandSetProjectKey( back backend , cfg *config.Config , arguments []strin
 }
 
 // commandSetProjectGitHub stores where a project's code lives, the link its
-// tile shows. An empty -url takes the link off.
+// tile menu shows. An empty -url takes the link off.
 func commandSetProjectGitHub( back backend , arguments []string ) ( err error ) {
 	set := flag.NewFlagSet( "set-project-github" , flag.ExitOnError )
 	which := set.String( "project" , "" , "the project's id, name or address (manage list-projects)" )
