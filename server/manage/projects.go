@@ -11,8 +11,8 @@ import (
 	control "projectportal/server/control"
 )
 
-// `manage list-projects` and `manage set-project-key`: the catalog from the
-// shell. Neither is on the backend interface, which is the template's; they
+// `manage list-projects`, `manage set-project-github` and `manage
+// set-project-key`: the catalog from the shell. None is on the backend interface, which is the template's; they
 // take whichever way in the command found (the control socket, or the
 // database when the server is stopped).
 
@@ -30,7 +30,7 @@ func commandListProjects( back backend ) ( err error ) {
 	for _ , row := range rows {
 		key := "no key"
 		if row.HasKey { key = "key " + row.KeyStatus }
-		fmt.Printf( "%-4d %-32s %-48s %s\n" , row.ID , row.Name , row.BaseURL , key )
+		fmt.Printf( "%-4d %-32s %-48s %-12s %s\n" , row.ID , row.Name , row.BaseURL , key , row.GitHubURL )
 	}
 	return
 }
@@ -61,6 +61,33 @@ func commandSetProjectKey( back backend , cfg *config.Config , arguments []strin
 	}
 	if err != nil { return }
 	fmt.Printf( "admin key set for #%d %s (%s)\n" , row.ID , row.Name , row.BaseURL )
+	return
+}
+
+// commandSetProjectGitHub stores where a project's code lives, the link its
+// tile shows. An empty -url takes the link off.
+func commandSetProjectGitHub( back backend , arguments []string ) ( err error ) {
+	set := flag.NewFlagSet( "set-project-github" , flag.ExitOnError )
+	which := set.String( "project" , "" , "the project's id, name or address (manage list-projects)" )
+	link := set.String( "url" , "" , "the repository's address; empty removes the link" )
+	set.Parse( arguments )
+	given := false
+	set.Visit( func( f *flag.Flag ) { if f.Name == "url" { given = true } } )
+	if *which == "" || given == false {
+		err = fmt.Errorf( "set-project-github needs -project and -url" )
+		return
+	}
+	var row control.ProjectResponse
+	switch b := back.( type ) {
+	case *controlBackend:
+		row , err = b.client.SetProjectGitHub( *which , *link )
+	case *directBackend:
+		row , err = control.SetProjectGitHub( b.store , *which , *link )
+	default:
+		err = fmt.Errorf( "set-project-github: no way in" )
+	}
+	if err != nil { return }
+	fmt.Printf( "github link for #%d %s: %s\n" , row.ID , row.Name , row.GitHubURL )
 	return
 }
 

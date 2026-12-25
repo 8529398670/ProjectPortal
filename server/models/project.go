@@ -304,6 +304,18 @@ func SetProjectKey( store *db.Store , project_id uint64 , sealed_key string ) ( 
 	return
 }
 
+// SetProjectGitHub stores where the project's code lives; empty clears it.
+func SetProjectGitHub( store *db.Store , project_id uint64 , raw string ) ( project *Project , err error ) {
+	link , err := NormalizeLinkURL( raw )
+	if err != nil { return }
+	project , err = updateProject( store , project_id , func( project *Project ) ( mutate_err error ) {
+		project.GitHubURL = link
+		project.UpdatedAt = time.Now().UTC()
+		return
+	} )
+	return
+}
+
 // ErrKeyChanged is a rotated key arriving for a project whose key was
 // replaced while it rotated.
 var ErrKeyChanged = errors.New( "the project's key was changed meanwhile" )

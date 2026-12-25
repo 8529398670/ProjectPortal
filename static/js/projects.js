@@ -116,6 +116,19 @@ const Projects = {
     return holder;
   },
 
+  // The project's code, as a GitHub mark under its icon.
+  github( project ) {
+    if ( !/^https?:\/\//.test( project.github_url || "" ) ) return null;
+    return Dom.el( "a" , {
+      class: "project-github link-secondary",
+      attrs: {
+        href: project.github_url , target: "_blank" , rel: "noopener noreferrer" ,
+        title: I18n.get( "projects.github_hint" ) , "aria-label": project.name + ": " + I18n.get( "projects.github_button" ),
+      },
+      children: [ Dom.el( "i" , { class: "bi bi-github" , attrs: { "aria-hidden": "true" } } ) ],
+    } );
+  },
+
   health( project ) {
     if ( !project.health ) return null;
     const up = project.health === "up";
@@ -136,7 +149,7 @@ const Projects = {
     if ( project.own_key ) badges.push( Dom.badge( I18n.get( "projects.badge_own_key" ) , "info" ) );
 
     const title = Dom.el( "div" , { class: "d-flex align-items-start gap-2" , children: [
-      this.icon( project ),
+      Dom.el( "div" , { class: "project-icons" , children: [ this.icon( project ) , this.github( project ) ].filter( Boolean ) } ),
       Dom.el( "div" , { class: "flex-grow-1 min-w-0" , children: [
         Dom.el( "h4" , { class: "h6 mb-1 text-break" , children: [
           Dom.el( "span" , { text: project.name } ),

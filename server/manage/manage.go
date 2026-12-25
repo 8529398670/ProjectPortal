@@ -64,12 +64,14 @@ Usage:
   list-keys       [-user-id 3]       API keys, whose they are, when last used
   create-key      -user-id 3 -name "CI" [-role user] [-days 90]
   portal-connect  [-name ProjectPortal] [-days 365]   ProjectPortal's own account and admin key
-  list-projects                      the catalog: id, name, address, key status
+  list-projects                      the catalog: id, name, address, key status, GitHub link
   sync-instance-names [--dry-run] [iid ...]
                                      give each group's app instances the group's name
   sync-account-name -user-id 2 -was "Old name" [-dry-run]
                                      rename an account's accounts in the apps that
                                      still have the old name to the one it has here
+  set-project-github -project 3 -url https://github.com/me/app
+                                     where a project's code lives; -url "" removes it
   set-project-key -project 3         a project's admin key, read from stdin
   revoke-key      -key-id abc123     kill one API key now, keep its record
   delete-key      -key-id abc123     kill one API key now and remove its record
@@ -287,6 +289,8 @@ func Run( arguments []string ) ( err error ) {
 		err = commandSyncInstanceNames( back , rest )
 	case "sync-account-name":
 		err = commandSyncAccountName( back , rest )
+	case "set-project-github":
+		err = commandSetProjectGitHub( back , rest )
 	case "set-project-key":
 		err = commandSetProjectKey( back , cfg , rest )
 	case "revoke-key":

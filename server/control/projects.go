@@ -13,8 +13,8 @@ import (
 	remote "projectportal/server/remote"
 )
 
-// The catalog from the shell: `manage list-projects` and `manage
-// set-project-key`. set-project-key is the Catalog screen's Admin key for an
+// The catalog from the shell: `manage list-projects`, `manage
+// set-project-github` and `manage set-project-key`. set-project-key is the Catalog screen's Admin key for an
 // install where a fresh key is piped in from another app's `manage
 // portal-connect`, so it never shows on a screen or in a shell history.
 
@@ -25,6 +25,7 @@ type ProjectResponse struct {
 	BaseURL   string `json:"base_url"`
 	HasKey    bool   `json:"has_key"`
 	KeyStatus string `json:"key_status,omitempty"`
+	GitHubURL string `json:"github_url,omitempty"`
 }
 
 // SetProjectKeyRequest is the body of POST /v1/projects/key.
@@ -33,8 +34,14 @@ type SetProjectKeyRequest struct {
 	AdminKey string `json:"admin_key"`
 }
 
+// SetProjectGitHubRequest is the body of POST /v1/projects/github.
+type SetProjectGitHubRequest struct {
+	Project   string `json:"project"`
+	GitHubURL string `json:"github_url"`
+}
+
 func projectResponse( project *models.Project ) ( row ProjectResponse ) {
-	row = ProjectResponse{ ID: project.ID , Name: project.Name , BaseURL: project.BaseURL , HasKey: project.AdminKey != "" , KeyStatus: project.KeyStatus }
+	row = ProjectResponse{ ID: project.ID , Name: project.Name , BaseURL: project.BaseURL , HasKey: project.AdminKey != "" , KeyStatus: project.KeyStatus , GitHubURL: project.GitHubURL }
 	return
 }
 
@@ -74,6 +81,16 @@ func SetProjectKey( store *db.Store , secret_key string , which string , key str
 	if project , err = models.SetProjectKey( store , project.ID , sealed ); err != nil { return }
 	// Record who the key is there and what it may do, as Check now would.
 	if checked , check_err := portal.Check( store , secret_key , project ); check_err == nil { project = checked }
+	row = projectResponse( project )
+	return
+}
+
+// SetProjectGitHub finds a project by id, name or address and stores where its
+// code lives; an empty link clears it.
+func SetProjectGitHub( store *db.Store , which string , link string ) ( row ProjectResponse , err error ) {
+	project , err := findProject( store , which )
+	if err != nil { return }
+	if project , err = models.SetProjectGitHub( store , project.ID , link ); err != nil { return }
 	row = projectResponse( project )
 	return
 }
@@ -119,6 +136,20 @@ func ( server *Server ) handleSetProjectKey( w http.ResponseWriter , r *http.Req
 	writeJSON( w , http.StatusOK , row )
 }
 
+func ( server *Server ) handleSetProjectGitHub( w http.ResponseWriter , r *http.Request ) {
+	body := SetProjectGitHubRequest{}
+	if decodeBody( w , r , &body ) == false { return }
+	store , release , scope_ok := server.scoped( w , r )
+	if scope_ok == false { return }
+	defer release()
+	row , err := SetProjectGitHub( store , body.Project , body.GitHubURL )
+	if err != nil {
+		writeError( w , http.StatusBadRequest , err.Error() )
+		return
+	}
+	writeJSON( w , http.StatusOK , row )
+}
+
 // ListProjects is `manage list-projects` over the socket.
 func ( client *Client ) ListProjects() ( rows []ProjectResponse , err error ) {
 	err = client.do( http.MethodGet , "/v1/projects" , nil , &rows )
@@ -128,6 +159,12 @@ func ( client *Client ) ListProjects() ( rows []ProjectResponse , err error ) {
 // SetProjectKey is `manage set-project-key` over the socket.
 func ( client *Client ) SetProjectKey( which string , key string ) ( row ProjectResponse , err error ) {
 	err = client.do( http.MethodPost , "/v1/projects/key" , SetProjectKeyRequest{ Project: which , AdminKey: key } , &row )
+	return
+}
+
+// SetProjectGitHub is `manage set-project-github` over the socket.
+func ( client *Client ) SetProjectGitHub( which string , link string ) ( row ProjectResponse , err error ) {
+	err = client.do( http.MethodPost , "/v1/projects/github" , SetProjectGitHubRequest{ Project: which , GitHubURL: link } , &row )
 	return
 }
 
