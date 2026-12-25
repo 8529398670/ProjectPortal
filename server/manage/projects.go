@@ -98,3 +98,44 @@ func commandSyncInstanceNames( back backend , arguments []string ) ( err error )
 	fmt.Printf( "%d app instances, %d %s, %d failed\n" , len( rows ) , changed , verb , failed )
 	return
 }
+
+// commandSyncAccountName carries a rename made here to the account's accounts
+// in the apps, for one the apps never heard of. It needs the running server,
+// like sync-instance-names.
+func commandSyncAccountName( back backend , arguments []string ) ( err error ) {
+	set := flag.NewFlagSet( "sync-account-name" , flag.ExitOnError )
+	user_id := set.Uint64( "user-id" , 0 , "whose accounts" )
+	was := set.String( "was" , "" , "the old name: an account called anything else is left alone" )
+	dry := set.Bool( "dry-run" , false , "only show which accounts would be renamed" )
+	set.Parse( arguments )
+	if *user_id == 0 || *was == "" {
+		err = fmt.Errorf( "sync-account-name needs -user-id and -was" )
+		return
+	}
+	b , ok := back.( *controlBackend )
+	if ok == false {
+		err = fmt.Errorf( "sync-account-name needs the server running" )
+		return
+	}
+	rows , err := b.client.RenameAccounts( *user_id , *was , *dry )
+	if err != nil { return }
+	changed , failed := 0 , 0
+	for _ , row := range rows {
+		state := "ok"
+		switch {
+		case row.Error != "":
+			state , failed = "error: " + row.Error , failed + 1
+		case row.Skipped != "":
+			state = "skipped: " + row.Skipped
+		case row.Renamed:
+			state , changed = "renamed from " + row.Was , changed + 1
+		case *dry && row.Was == *was:
+			state , changed = "would rename from " + row.Was , changed + 1
+		}
+		fmt.Printf( "%-32s #%-6d %s\n" , row.App , row.RemoteUserID , state )
+	}
+	verb := "renamed"
+	if *dry { verb = "to rename" }
+	fmt.Printf( "%d accounts, %d %s, %d failed\n" , len( rows ) , changed , verb , failed )
+	return
+}

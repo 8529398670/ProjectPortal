@@ -155,3 +155,39 @@ func ( client *Client ) SyncNames( iids []string , dry bool ) ( rows []portal.Na
 	err = client.send( client.long , http.MethodPost , "/v1/instances/sync-names" , SyncNamesRequest{ IIDs: iids , Dry: dry } , &rows )
 	return
 }
+
+// RenameAccountsRequest is the body of POST /v1/users/rename-in-apps.
+type RenameAccountsRequest struct {
+	UserID uint64 `json:"user_id"`
+	Was    string `json:"was"`
+	Dry    bool   `json:"dry,omitempty"`
+}
+
+// handleRenameAccounts gives an account's accounts in the apps, those still
+// named was, the name it has here (`manage sync-account-name`).
+func ( server *Server ) handleRenameAccounts( w http.ResponseWriter , r *http.Request ) {
+	body := RenameAccountsRequest{}
+	if decodeBody( w , r , &body ) == false { return }
+	store , release , scope_ok := server.scoped( w , r )
+	if scope_ok == false { return }
+	defer release()
+	user , err := models.GetUser( store , body.UserID )
+	if err != nil {
+		writeError( w , http.StatusNotFound , "no such user" )
+		return
+	}
+	ctx , cancel := context.WithTimeout( context.Background() , 5 * time.Minute )
+	defer cancel()
+	rows , err := portal.RenameAccounts( ctx , store , server.cfg().SecretKey , user.ID , body.Was , user.DisplayName , body.Dry )
+	if err != nil {
+		writeError( w , http.StatusInternalServerError , err.Error() )
+		return
+	}
+	writeJSON( w , http.StatusOK , rows )
+}
+
+// RenameAccounts is `manage sync-account-name` over the socket.
+func ( client *Client ) RenameAccounts( user_id uint64 , was string , dry bool ) ( rows []portal.AccountRename , err error ) {
+	err = client.send( client.long , http.MethodPost , "/v1/users/rename-in-apps" , RenameAccountsRequest{ UserID: user_id , Was: was , Dry: dry } , &rows )
+	return
+}

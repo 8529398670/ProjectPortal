@@ -186,7 +186,7 @@ Set or clear your PIN
 
 Rename your account
 
-Change your own display name (1-80 characters). expect, when given, is the name you think it has now; if someone changed it meanwhile the rename is refused with the current name, so nothing is overwritten unseen.
+Change your own display name (1-80 characters). expect, when given, is the name you think it has now; if someone changed it meanwhile the rename is refused with the current name, so nothing is overwritten unseen. Your accounts in the apps that still have the old name are renamed too: apps says how each went.
 
 |  |  |
 |---|---|
@@ -206,6 +206,7 @@ Change your own display name (1-80 characters). expect, when given, is the name 
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
+| `apps` | array of [`AccountRename`](#accountrename) | yes |  | The account's accounts in the apps, and what the rename did to each. |
 | `display_name` | string | yes |  |  |
 | `ok` | boolean | yes |  |  |
 
@@ -2062,7 +2063,7 @@ For someone who lost their device or their link: a fresh login link for their ac
 
 Rename someone
 
-Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name.
+Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name. Their accounts in the apps that still have the old name are renamed too: apps says how each went.
 
 |  |  |
 |---|---|
@@ -2088,6 +2089,7 @@ Change another account's display name (1-80 characters). Only the owner, or an i
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
+| `apps` | array of [`AccountRename`](#accountrename) | yes |  | The account's accounts in the apps, and what the rename did to each. |
 | `display_name` | string | yes |  |  |
 | `ok` | boolean | yes |  |  |
 
@@ -6519,6 +6521,18 @@ The shapes the routes above refer to by name.
 | `revoked_at` | string (date-time) | no |  |  |
 | `role` | string | yes | one of `admin`, `user`, `viewer` |  |
 | `user_id` | integer | yes |  |  |
+
+### AccountRename
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `app` | string | yes |  |  |
+| `error` | string | no |  | Why it could not be renamed. |
+| `project_id` | integer | yes |  |  |
+| `remote_user_id` | integer | yes |  |  |
+| `renamed` | boolean | yes |  |  |
+| `skipped` | string | no |  | Why it was left alone. |
+| `was` | string | yes |  | Its name in the app before. |
 
 ### AgentKey
 

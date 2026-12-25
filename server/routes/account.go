@@ -262,7 +262,8 @@ type renameAccountRequest struct {
 //     tag="Account", errors=(409,),
 //     description="Change your own display name (1-80 characters). expect, when given, is the name you "
 //         "think it has now; if someone changed it meanwhile the rename is refused with the current name, "
-//         "so nothing is overwritten unseen.",
+//         "so nothing is overwritten unseen. Your accounts in the apps that still have the old name are renamed "
+//         "too: apps says how each went.",
 //     mcp="rename_account",
 // )
 func ( handlers *Handlers ) renameAccount( c fiber.Ctx , in *renameAccountRequest ) ( reply *renameUserReply , err error ) {
@@ -283,6 +284,7 @@ func ( handlers *Handlers ) renameAccount( c fiber.Ctx , in *renameAccountReques
 	}
 	handlers.audit( c , logs.KindAuth , "renamed own account" , fiber.Map{ "name": in.DisplayName } )
 	reply = &renameUserReply{ Ok: true , DisplayName: in.DisplayName }
+	reply.Apps = handlers.renameInApps( c , user.ID , user.DisplayName , in.DisplayName )
 	return
 }
 

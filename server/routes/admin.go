@@ -1,7 +1,9 @@
 package routes
 
 import (
+	context "context"
 	errors "errors"
+	log "log"
 	strings "strings"
 	time "time"
 
@@ -11,6 +13,7 @@ import (
 	db "projectportal/server/db"
 	logs "projectportal/server/logs"
 	models "projectportal/server/models"
+	portal "projectportal/server/portal"
 	security "projectportal/server/security"
 )
 
@@ -313,7 +316,31 @@ type renameUserRequest struct {
 type renameUserReply struct {
 	Ok          bool   `json:"ok"`
 	DisplayName string `json:"display_name"`
+	Apps        []portal.AccountRename `json:"apps" jsonschema_description:"The account's accounts in the apps, and what the rename did to each."`
 }
+
+// renameInApps carries a rename here to the account's accounts in the apps
+// (portal.RenameAccounts). The rename here has already happened, so an app
+// that fails is reported in the reply and the log, never as an error.
+func ( handlers *Handlers ) renameInApps( c fiber.Ctx , user_id uint64 , was string , name string ) ( rows []portal.AccountRename ) {
+	ctx , cancel := context.WithTimeout( context.Background() , renameAppsTimeout )
+	defer cancel()
+	rows , rename_err := portal.RenameAccounts( ctx , handlers.store( c ) , handlers.cfg().SecretKey , user_id , was , name , false )
+	if rename_err != nil { log.Printf( "renaming account %d in its apps: %v" , user_id , rename_err ) }
+	renamed , failed := []string{} , []string{}
+	for _ , row := range rows {
+		if row.Renamed { renamed = append( renamed , row.App ) }
+		if row.Error != "" { failed = append( failed , row.App + ": " + row.Error ) }
+	}
+	if len( renamed ) > 0 || len( failed ) > 0 {
+		handlers.audit( c , logs.KindAdmin , "account renamed in its apps" , fiber.Map{ "user_id": user_id , "apps_renamed": renamed , "apps_failed": failed } )
+	}
+	return
+}
+
+// renameAppsTimeout keeps the answer inside the server's 30 second
+// WriteTimeout when an app hangs.
+const renameAppsTimeout = 20 * time.Second
 
 // renameUser is an admin renaming someone else. Who may rename whom lives in
 // models.RenameUserAs.
@@ -322,7 +349,8 @@ type renameUserReply struct {
 //     tag="Admin", role=ADMIN, errors=(404, 409),
 //     description="Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an "
 //         "admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename "
-//         "is refused with the current name.",
+//         "is refused with the current name. Their accounts in the apps that still have the old name are renamed "
+//         "too: apps says how each went.",
 //     mcp="admin_rename_user",
 // )
 func ( handlers *Handlers ) renameUser( c fiber.Ctx , in *renameUserRequest ) ( reply *renameUserReply , err error ) {
@@ -330,6 +358,8 @@ func ( handlers *Handlers ) renameUser( c fiber.Ctx , in *renameUserRequest ) ( 
 		err = refuse( fiber.StatusBadRequest , "display name must be 1-80 characters" )
 		return
 	}
+	was := ""
+	if before , get_err := models.GetUser( handlers.store( c ) , in.UserID ); get_err == nil { was = before.DisplayName }
 	rename_err := models.RenameUserAs( handlers.store( c ) , in.UserID , security.UserFrom( c ).ID , in.DisplayName , in.Expect )
 	var stale *models.RenameConflictError
 	switch {
@@ -346,6 +376,7 @@ func ( handlers *Handlers ) renameUser( c fiber.Ctx , in *renameUserRequest ) ( 
 	name := strings.TrimSpace( in.DisplayName )
 	handlers.audit( c , logs.KindAdmin , "user renamed" , fiber.Map{ "user_id": in.UserID , "name": name } )
 	reply = &renameUserReply{ Ok: true , DisplayName: name }
+	reply.Apps = handlers.renameInApps( c , in.UserID , was , name )
 	return
 }
 

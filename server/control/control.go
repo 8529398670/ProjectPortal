@@ -245,6 +245,7 @@ func ( server *Server ) routes() ( handler http.Handler ) {
 	mux.HandleFunc( "POST /v1/backup" , server.handleBackup )
 	mux.HandleFunc( "POST /v1/instances/restore" , server.handleRestoreInstance )
 	mux.HandleFunc( "POST /v1/instances/sync-names" , server.handleSyncNames )
+	mux.HandleFunc( "POST /v1/users/rename-in-apps" , server.handleRenameAccounts )
 	handler = mux
 	return
 }

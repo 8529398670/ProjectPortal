@@ -67,6 +67,9 @@ Usage:
   list-projects                      the catalog: id, name, address, key status
   sync-instance-names [--dry-run] [iid ...]
                                      give each group's app instances the group's name
+  sync-account-name -user-id 2 -was "Old name" [-dry-run]
+                                     rename an account's accounts in the apps that
+                                     still have the old name to the one it has here
   set-project-key -project 3         a project's admin key, read from stdin
   revoke-key      -key-id abc123     kill one API key now, keep its record
   delete-key      -key-id abc123     kill one API key now and remove its record
@@ -282,6 +285,8 @@ func Run( arguments []string ) ( err error ) {
 		err = commandListProjects( back )
 	case "sync-instance-names":
 		err = commandSyncInstanceNames( back , rest )
+	case "sync-account-name":
+		err = commandSyncAccountName( back , rest )
 	case "set-project-key":
 		err = commandSetProjectKey( back , cfg , rest )
 	case "revoke-key":

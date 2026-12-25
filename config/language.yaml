@@ -163,6 +163,8 @@ undo:
   ip_name: "address name deleted"
   sidebar: "sidebar"
   rename: "name changed"
+  rename_app: "name changed here and in 1 app"
+  rename_apps: "name changed here and in {count} apps"
   rename_key: "API key name changed"
   rename_invite: "invite link label changed"
   rename_session: "device name changed"
@@ -1538,6 +1540,7 @@ maintenance:
   full_banner: "Maintenance mode: only you can reach this app right now. Turn it off in Settings."
 
 errors:
+  rename_apps: "Your change is saved here, but the name could not be changed in: {apps}"
   generic: "Something went wrong. Please try again."
   # {reference} finds this failure in the Logs screen's search.
   reference: "Something went wrong on the server. Reference: {reference}"

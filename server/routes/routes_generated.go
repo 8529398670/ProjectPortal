@@ -40,7 +40,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.setPin , handlers.featureGuards()[ "invite_links" ] , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
 	apidoc.Mount( app , "POST" , "/api/account/rename" , apidoc.Op{
 		Summary: "Rename your account",
-		Description: "Change your own display name (1-80 characters). expect, when given, is the name you think it has now; if someone changed it meanwhile the rename is refused with the current name, so nothing is overwritten unseen.",
+		Description: "Change your own display name (1-80 characters). expect, when given, is the name you think it has now; if someone changed it meanwhile the rename is refused with the current name, so nothing is overwritten unseen. Your accounts in the apps that still have the old name are renamed too: apps says how each went.",
 		Tag: "Account",
 		Errors: []int{ 400 , 401 , 403 , 409 },
 	} , handlers.renameAccount , handlers.Guard.RequireLogin )
@@ -702,7 +702,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.reissueLogin , handlers.Guard.RequireAdmin )
 	apidoc.Mount( app , "POST" , "/api/admin/users/{user_id}/rename" , apidoc.Op{
 		Summary: "Rename someone",
-		Description: "Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name.",
+		Description: "Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name. Their accounts in the apps that still have the old name are renamed too: apps says how each went.",
 		Tag: "Admin",
 		Role: apidoc.Admin,
 		Errors: []int{ 400 , 401 , 403 , 404 , 409 },
@@ -1997,7 +1997,7 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 	server.Register( mcp.ForRoute( "POST /api/admin/users/{user_id}/rename" , handlers.renameUser , mcp.Tool{
 		Name: "admin_rename_user",
 		Title: "Rename someone (admin)",
-		Description: "Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name.",
+		Description: "Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name. Their accounts in the apps that still have the old name are renamed too: apps says how each went.",
 		AdminOnly: true,
 	} , nil ) )
 	server.Register( mcp.ForRoute( "POST /api/admin/users/{user_id}/reset-two-factor" , handlers.resetTwoFactor , mcp.Tool{
@@ -2288,7 +2288,7 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 	server.Register( mcp.ForRoute( "POST /api/account/rename" , handlers.renameAccount , mcp.Tool{
 		Name: "rename_account",
 		Title: "Rename your account",
-		Description: "Change your own display name (1-80 characters). expect, when given, is the name you think it has now; if someone changed it meanwhile the rename is refused with the current name, so nothing is overwritten unseen.",
+		Description: "Change your own display name (1-80 characters). expect, when given, is the name you think it has now; if someone changed it meanwhile the rename is refused with the current name, so nothing is overwritten unseen. Your accounts in the apps that still have the old name are renamed too: apps says how each went.",
 	} , nil ) )
 	server.Register( mcp.ForRoute( "POST /api/projects/{project_id}/restore" , handlers.restoreMembership , mcp.Tool{
 		Name: "restore_project_membership",

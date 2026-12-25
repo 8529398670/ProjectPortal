@@ -389,8 +389,9 @@ const App = {
       Dom.toast( I18n.get( "ui.unchanged" ) , "ok" );
       return;
     }
+    let reply;
     try {
-      await this.applyRename( value , previous );
+      reply = await this.applyRename( value , previous );
     } catch ( error ) {
       this.showError( error.message );
       return;
@@ -403,18 +404,35 @@ const App = {
     // Each says which name it expects to find, so a rename made in another
     // tab since is refused (409) rather than overwritten.
     Undo.record( {
-      label: I18n.get( "undo.rename" ),
+      label: this.renameLabel( reply ),
       toast: true,
       undo: () => this.applyRename( previous , value ),
       redo: () => this.applyRename( value , previous ),
     } );
   },
 
+  // A rename reaches the account's accounts in the apps too. The label says
+  // how many it changed; the apps that failed are named in an error.
+  renameLabel( reply ) {
+    const count = ( reply.apps || [] ).filter( ( row ) => row.renamed ).length;
+    if ( count === 0 ) return I18n.get( "undo.rename" );
+    return I18n.get( count === 1 ? "undo.rename_app" : "undo.rename_apps" ).replace( "{count}" , count );
+  },
+
+  showRenameFailures( reply ) {
+    const failed = ( reply.apps || [] ).filter( ( row ) => row.error );
+    if ( failed.length === 0 ) return;
+    const apps = failed.map( ( row ) => row.app + " (" + row.error + ")" ).join( ", " );
+    this.showError( I18n.get( "errors.rename_apps" ).replace( "{apps}" , () => apps ) );
+  },
+
   async applyRename( value , expect ) {
-    await Api.rename( value , expect );
+    const reply = await Api.rename( value , expect );
     this.currentUser.display_name = value;
     Dom.get( "display-name" ).value = value;
     this.labelAccount();
+    this.showRenameFailures( reply );
+    return reply;
   },
 
   // The sidebar's Account entry names who is signed in on its second line.
@@ -703,13 +721,14 @@ const App = {
         maxLength: 80,
         save: async function ( value ) {
           const previous = user.display_name;
-          await Api.renameUser( user.id , value , previous );
+          const reply = await Api.renameUser( user.id , value , previous );
           user.display_name = value;
+          App.showRenameFailures( reply );
           Undo.record( {
-            label: I18n.get( "undo.rename" ),
+            label: App.renameLabel( reply ),
             toast: true,
-            undo: async () => { await Api.renameUser( user.id , previous , value ); await App.refreshAfterUserChange(); },
-            redo: async () => { await Api.renameUser( user.id , value , previous ); await App.refreshAfterUserChange(); },
+            undo: async () => { App.showRenameFailures( await Api.renameUser( user.id , previous , value ) ); await App.refreshAfterUserChange(); },
+            redo: async () => { App.showRenameFailures( await Api.renameUser( user.id , value , previous ) ); await App.refreshAfterUserChange(); },
           } );
         },
       } );

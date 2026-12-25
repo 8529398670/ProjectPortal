@@ -1993,7 +1993,7 @@
         "readOnlyHint": false,
         "title": "Rename someone (admin)"
       },
-      "description": "Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name.",
+      "description": "Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name. Their accounts in the apps that still have the old name are renamed too: apps says how each went.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3852,7 +3852,7 @@
         "readOnlyHint": false,
         "title": "Rename your account"
       },
-      "description": "Change your own display name (1-80 characters). expect, when given, is the name you think it has now; if someone changed it meanwhile the rename is refused with the current name, so nothing is overwritten unseen.",
+      "description": "Change your own display name (1-80 characters). expect, when given, is the name you think it has now; if someone changed it meanwhile the rename is refused with the current name, so nothing is overwritten unseen. Your accounts in the apps that still have the old name are renamed too: apps says how each went.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {

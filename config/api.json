@@ -191,6 +191,42 @@
         ],
         "type": "object"
       },
+      "AccountRename": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "error": {
+            "description": "Why it could not be renamed.",
+            "type": "string"
+          },
+          "project_id": {
+            "type": "integer"
+          },
+          "remote_user_id": {
+            "type": "integer"
+          },
+          "renamed": {
+            "type": "boolean"
+          },
+          "skipped": {
+            "description": "Why it was left alone.",
+            "type": "string"
+          },
+          "was": {
+            "description": "Its name in the app before.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "app",
+          "project_id",
+          "remote_user_id",
+          "renamed",
+          "was"
+        ],
+        "type": "object"
+      },
       "AgentKey": {
         "properties": {
           "agent_key": {
@@ -4102,7 +4138,7 @@
     },
     "/api/account/rename": {
       "post": {
-        "description": "Change your own display name (1-80 characters). expect, when given, is the name you think it has now; if someone changed it meanwhile the rename is refused with the current name, so nothing is overwritten unseen.",
+        "description": "Change your own display name (1-80 characters). expect, when given, is the name you think it has now; if someone changed it meanwhile the rename is refused with the current name, so nothing is overwritten unseen. Your accounts in the apps that still have the old name are renamed too: apps says how each went.",
         "operationId": "post_api_account_rename",
         "requestBody": {
           "content": {
@@ -4141,6 +4177,13 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "apps": {
+                      "description": "The account's accounts in the apps, and what the rename did to each.",
+                      "items": {
+                        "$ref": "#/components/schemas/AccountRename"
+                      },
+                      "type": "array"
+                    },
                     "display_name": {
                       "type": "string"
                     },
@@ -4149,6 +4192,7 @@
                     }
                   },
                   "required": [
+                    "apps",
                     "display_name",
                     "ok"
                   ],
@@ -13515,7 +13559,7 @@
     },
     "/api/admin/users/{user_id}/rename": {
       "post": {
-        "description": "Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name.",
+        "description": "Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name. Their accounts in the apps that still have the old name are renamed too: apps says how each went.",
         "operationId": "post_api_admin_users_user_id_rename",
         "parameters": [
           {
@@ -13568,6 +13612,13 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "apps": {
+                      "description": "The account's accounts in the apps, and what the rename did to each.",
+                      "items": {
+                        "$ref": "#/components/schemas/AccountRename"
+                      },
+                      "type": "array"
+                    },
                     "display_name": {
                       "type": "string"
                     },
@@ -13576,6 +13627,7 @@
                     }
                   },
                   "required": [
+                    "apps",
                     "display_name",
                     "ok"
                   ],

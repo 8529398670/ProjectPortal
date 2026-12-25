@@ -11,6 +11,10 @@
 //   - POST /api/admin/users                         create an account (admin key)
 //   - POST /api/admin/users/{id}/reissue-login      a login link for it (admin key)
 //   - GET  /api/admin/users                         list accounts (admin key)
+//   - POST /api/admin/users/{id}/rename             rename an account (admin key)
+//   - POST /api/account/rename                      rename the caller's own
+//     account; for an instance admin, from a session made with their login
+//     link (POST /api/login, GET /api/me, POST /api/logout)
 //   - POST /api/account/login-link                  a key's own account's link,
 //     once that key may make sign-in links
 //
@@ -194,10 +198,17 @@ type Link struct {
 }
 
 func call( ctx context.Context , base_url string , key string , method string , path string , body any , out any ) ( err error ) {
+	_ , err = exchange( ctx , base_url , key , nil , method , path , body , out )
+	return
+}
+
+// exchange is call with a browser session's cookies in place of, or beside,
+// a key, answering the cookies the project set.
+func exchange( ctx context.Context , base_url string , key string , cookies []*http.Cookie , method string , path string , body any , out any ) ( set []*http.Cookie , err error ) {
 	var reader io.Reader
 	if body != nil {
 		encoded , encode_err := json.Marshal( body )
-		if encode_err != nil { return encode_err }
+		if encode_err != nil { return nil , encode_err }
 		reader = bytes.NewReader( encoded )
 	}
 	request , err := http.NewRequestWithContext( ctx , method , base_url + path , reader )
@@ -208,6 +219,7 @@ func call( ctx context.Context , base_url string , key string , method string , 
 	request.Header.Set( "Accept" , "application/json" )
 	if body != nil { request.Header.Set( "Content-Type" , "application/json" ) }
 	if key != "" { request.Header.Set( "Authorization" , "Bearer " + key ) }
+	for _ , cookie := range cookies { request.AddCookie( &http.Cookie{ Name: cookie.Name , Value: cookie.Value } ) }
 	response , err := client.Do( request )
 	if err != nil {
 		err = &Error{ Message: "could not reach the project: " + reachFailure( err ) }
@@ -223,6 +235,7 @@ func call( ctx context.Context , base_url string , key string , method string , 
 		err = refusal( response.StatusCode , raw )
 		return
 	}
+	set = response.Cookies()
 	if out == nil { return }
 	if json.Unmarshal( raw , out ) != nil {
 		err = &Error{ Status: response.StatusCode , Message: "the project answered something that is not its API (is the address right?)" }
