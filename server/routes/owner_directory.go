@@ -3,6 +3,7 @@ package routes
 import (
 	errors "errors"
 	log "log"
+	strings "strings"
 	sync "sync"
 
 	fiber "github.com/gofiber/fiber/v3"
@@ -135,5 +136,55 @@ func ( handlers *Handlers ) signInAsPortalUser( c fiber.Ctx , in *directoryUserP
 	if refused := actOnRefusal( token_err , "make a login link for" ); refused != nil { return nil , refused }
 	handlers.audit( c , logs.KindAuth , "signed in to an instance as one of its accounts" , fiber.Map{ "instance": in.IID , "user_id": in.UserID } )
 	reply = &projectLinkReply{ LoginURL: "/login/" + credential }
+	return
+}
+
+type directoryRenameRequest struct {
+	directoryUserPath
+	DisplayName string  `json:"display_name" jsonschema:"minLength=1,maxLength=80" jsonschema_description:"1-80 characters." error:"display name must be 1-80 characters"`
+	Expect      *string `json:"expect,omitempty" jsonschema_description:"The name you think they have. Answers 409 if it is another."`
+}
+
+// renamePortalUser renames one of an instance's own accounts, as that
+// instance's seat (the owner). The seat itself and service accounts keep
+// their names.
+//
+// @route("POST /api/owner/instances/{iid}/directory/users/{user_id}/rename", summary="Rename one of an instance's accounts",
+//     tag="Instances", role=OWNER, use=[handlers.Guard.RequireControl], errors=(400,403,404,409,503),
+//     description="Change the account's display name (1-80 characters). expect, when given, is the name you think it has now; "
+//         "if it changed meanwhile the rename is refused with the current name. Its accounts in the apps that still have the "
+//         "old name are renamed too, and so is the person it is linked to: apps says how each app went.",
+// )
+func ( handlers *Handlers ) renamePortalUser( c fiber.Ctx , in *directoryRenameRequest ) ( reply *renameUserReply , err error ) {
+	if models.ValidDisplayName( in.DisplayName ) == false {
+		err = refuse( fiber.StatusBadRequest , "display name must be 1-80 characters" )
+		return
+	}
+	store , release , err := handlers.acquireInstance( in.IID )
+	if err != nil { return }
+	defer release()
+	seat_id , err := models.OwnerID( store )
+	if err != nil { return }
+	if in.UserID == seat_id {
+		err = refuse( fiber.StatusConflict , "that is the instance's owner seat: it keeps its name" ).coded( apidoc.CodeConflict )
+		return
+	}
+	before , get_err := models.GetUser( store , in.UserID )
+	if refused := actOnRefusal( get_err , "rename" ); refused != nil { return nil , refused }
+	if before.IsService() { return nil , serviceAccountRefusal() }
+	// Without expect, the name just read: the old name decides which accounts follow.
+	expect := in.Expect
+	if expect == nil { expect = &before.DisplayName }
+	rename_err := models.RenameUserAs( store , in.UserID , seat_id , in.DisplayName , expect )
+	var stale *models.RenameConflictError
+	if errors.As( rename_err , &stale ) {
+		err = refuse( fiber.StatusConflict , stale.Error() , fiber.Map{ "display_name": stale.Current } )
+		return
+	}
+	if refused := actOnRefusal( rename_err , "rename" ); refused != nil { return nil , refused }
+	name := strings.TrimSpace( in.DisplayName )
+	handlers.audit( c , logs.KindAdmin , "instance account renamed" , fiber.Map{ "instance": in.IID , "user_id": in.UserID , "name": name } )
+	reply = &renameUserReply{ Ok: true , DisplayName: name }
+	reply.Apps = handlers.renameInApps( c , store , in.UserID , strings.TrimSpace( *expect ) , name )
 	return
 }

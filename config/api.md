@@ -2063,7 +2063,7 @@ For someone who lost their device or their link: a fresh login link for their ac
 
 Rename someone
 
-Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name. Their accounts in the apps that still have the old name are renamed too: apps says how each went.
+Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name. Their accounts in the apps that still have the old name are renamed too: apps says how each went. So is the person they are linked to, if still called the old name.
 
 |  |  |
 |---|---|
@@ -4510,6 +4510,7 @@ Move one account to another group (see POST /api/owner/groups/{iid}/move), answe
 | POST | [`/api/owner/instances/{iid}/directory/place`](#post-apiownerinstancesiiddirectoryplace) | Place an account in an instance with a person | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/directory/sync`](#post-apiownerinstancesiiddirectorysync) | Refresh an instance's app accounts now | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/directory/users/{user_id}/login`](#post-apiownerinstancesiiddirectoryusersuser_idlogin) | Sign in to an instance as one of its accounts | browser session only, the owner |
+| POST | [`/api/owner/instances/{iid}/directory/users/{user_id}/rename`](#post-apiownerinstancesiiddirectoryusersuser_idrename) | Rename one of an instance's accounts | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/directory/{project_id}/accounts`](#post-apiownerinstancesiiddirectoryproject_idaccounts) | Make an app account in an instance for a person | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/delete`](#post-apiownerinstancesiiddirectoryproject_idaccountsremote_user_iddelete) | Delete an app account in an instance | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/directory/{project_id}/accounts/{remote_user_id}/disabled`](#post-apiownerinstancesiiddirectoryproject_idaccountsremote_user_iddisabled) | Switch an app account in an instance off or on | browser session only, the owner |
@@ -4865,6 +4866,40 @@ A fresh login link for an account of an instance: it works once, for 15 minutes,
 |---|---|---|---|---|
 | `login_url` | string | yes |  | Open it to sign in to the project. It works once, for 15 minutes. A credential: treat it like a password. |
 | `project_id` | integer | yes |  |  |
+
+### POST /api/owner/instances/{iid}/directory/users/{user_id}/rename
+
+Rename one of an instance's accounts
+
+Change the account's display name (1-80 characters). expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name. Its accounts in the apps that still have the old name are renamed too, and so is the person it is linked to: apps says how each app went.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+| `user_id` | path | integer | yes | at least 1 | The account, in the instance. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `display_name` | string | yes | 1 to 80 characters | 1-80 characters. |
+| `expect` | string or null | no |  | The name you think they have. Answers 409 if it is another. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `apps` | array of [`AccountRename`](#accountrename) | yes |  | The account's accounts in the apps, and what the rename did to each. |
+| `display_name` | string | yes |  |  |
+| `ok` | boolean | yes |  |  |
 
 ### POST /api/owner/instances/{iid}/directory/{project_id}/accounts
 

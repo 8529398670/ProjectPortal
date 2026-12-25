@@ -449,6 +449,23 @@ func EditPerson( store *db.Store , person_id uint64 , name string , notes string
 	return
 }
 
+// RenamePersonFrom gives a person a new name if they are still called was: a
+// different one was chosen for them, and stays. Their notes are kept.
+func RenamePersonFrom( store *db.Store , person_id uint64 , was string , name string ) ( renamed bool , err error ) {
+	was , name = strings.TrimSpace( was ) , strings.TrimSpace( name )
+	if length := len( []rune( name ) ); length < 1 || length > 80 { return false , ErrBadPersonName }
+	err = store.Write( func( tx *db.Tx ) ( tx_err error ) {
+		renamed = false
+		person , tx_err := personTx( tx , person_id )
+		if tx_err != nil || person.DisplayName != was || was == name { return }
+		person.DisplayName , person.UpdatedAt = name , time.Now().UTC()
+		if tx_err = tx.Put( db.BucketPeople , encryption.Uint64ToBytes( person.ID ) , person ); tx_err == nil { renamed = true }
+		return
+	} )
+	if err != nil { renamed = false }
+	return
+}
+
 // LinkMemberships links each account a membership ties to a portal user to
 // that user's own account here (project 0), unless an admin split them
 // before. It answers how many accounts it linked.

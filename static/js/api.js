@@ -354,6 +354,9 @@ const Api = {
   signInAsPortalUser( iid , userId ) {
     return this.post( this.instancePath( iid , "directory/users/" + userId + "/login" ) , {} );
   },
+  renamePortalAccount( iid , userId , name , expect ) {
+    return this.post( this.instancePath( iid , "directory/users/" + userId + "/rename" ) , { display_name: name , expect: expect } );
+  },
   signInAsAccount( iid , projectId , remoteUserId ) {
     return this.post( this.instancePath( iid , "directory/" + projectId + "/accounts/" + remoteUserId + "/login" ) , {} );
   },

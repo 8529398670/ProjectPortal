@@ -316,6 +316,45 @@ const Directory = {
       this.say( "directory.expiry_set" , entry ) );
   },
 
+  // The account here, its accounts in the apps still called the same, and
+  // the person they are linked to. The dialog stays open on a refusal.
+  async rename( entry ) {
+    const iid = this.iid;
+    const id = entry.account.id;
+    const previous = entry.account.display_name;
+    let value = previous;
+    const change = async ( name , expect ) => {
+      const reply = await Api.renamePortalAccount( iid , id , name , expect );
+      App.showRenameFailures( reply );
+      return reply;
+    };
+    const again = async ( name , expect ) => {
+      await change( name , expect );
+      await this.fetch();
+    };
+    const reply = await Dom.form( {
+      title: this.say( "directory.rename_title" , entry ),
+      submit: I18n.get( "directory.rename_save" ),
+      fields: [ { name: "name" , label: I18n.get( "directory.rename_field" ) , maxLength: 80 , value: previous , help: I18n.get( "directory.rename_help" ) } ],
+      save: async ( values ) => {
+        value = ( values.name || "" ).trim();
+        return value === previous ? false : change( value , previous );
+      },
+    } );
+    if ( !reply ) return;
+    Undo.record( {
+      label: App.renameLabel( reply ),
+      toast: true,
+      undo: () => again( previous , value ),
+      redo: () => again( value , previous ),
+    } );
+    try {
+      await this.fetch();
+    } catch ( error ) {
+      App.showError( error.message );
+    }
+  },
+
   async place( entry ) {
     const people = ( this.data.people || [] ).map( ( person ) => ( { value: String( person.id ) , label: person.display_name } ) );
     people.push( { value: "new" , label: I18n.get( "directory.place_new" ) } );
@@ -510,6 +549,7 @@ const Directory = {
       items.push( item( "link-45deg" , "directory.menu_copy_link" , () => this.copyLink( entry ) ) );
     }
     if ( account.kind !== "service" && !account.portal ) items.push( item( "laptop" , "directory.menu_devices" , () => this.devices( entry ) ) );
+    if ( !app && account.kind !== "owner" && account.kind !== "service" ) items.push( item( "pencil" , "directory.menu_rename" , () => this.rename( entry ) ) );
     const changes = this.mayChange( entry );
     if ( changes && app.can && app.can.keys ) items.push( item( "key" , "directory.menu_keys" , () => this.keys( entry ) ) );
     if ( changes ) {

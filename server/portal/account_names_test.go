@@ -68,10 +68,21 @@ func TestRenameAccounts( t *testing.T ) {
 	add( "Not theirs" , `{"id":7,"display_name":"Old","role":"user"}` , "" , 0 )
 	linked := add( "Linked" , `{"id":5,"display_name":"Old","role":"user"}` , "" , 0 )
 	pair := []models.Account{ { ProjectID: models.PortalProject , RemoteUserID: person.ID } , { ProjectID: linked.ID , RemoteUserID: 5 } }
-	if _ , err = models.LinkAccounts( store , 0 , 0 , pair ); err != nil { t.Fatal( err ) }
+	label , err := models.LinkAccounts( store , 0 , 0 , pair )
+	if err != nil { t.Fatal( err ) }
+	if _ , err = models.EditPerson( store , label.ID , "Old" , "a note" ); err != nil { t.Fatal( err ) }
+	labelled := func( want string ) {
+		t.Helper()
+		book , read_err := models.ReadPeople( store )
+		if read_err != nil { t.Fatal( read_err ) }
+		for _ , found := range book.People {
+			if found.ID == label.ID && ( found.DisplayName != want || found.Notes != "a note" ) { t.Errorf( "the person is %q (%q), want %q" , found.DisplayName , found.Notes , want ) }
+		}
+	}
 
 	rows , err := RenameAccounts( context.Background() , store , testSecret , person.ID , "Old" , "New" , true )
 	if err != nil { t.Fatal( err ) }
+	labelled( "Old" )
 	if len( rows ) != 6 { t.Fatalf( "dry run: %+v" , rows ) }
 	for name , renamed := range asked {
 		if renamed() != "" { t.Errorf( "a dry run renamed in %s" , name ) }
@@ -79,6 +90,7 @@ func TestRenameAccounts( t *testing.T ) {
 
 	rows , err = RenameAccounts( context.Background() , store , testSecret , person.ID , "Old" , "New" , false )
 	if err != nil { t.Fatal( err ) }
+	labelled( "New" )
 	for _ , row := range rows {
 		if row.Error != "" { t.Errorf( "%s: %s" , row.App , row.Error ) }
 		if want := row.App == "Joined" || row.App == "Keyed" || row.App == "Linked"; row.Renamed != want { t.Errorf( "%s: renamed %v" , row.App , row.Renamed ) }
@@ -90,6 +102,17 @@ func TestRenameAccounts( t *testing.T ) {
 		membership , get_err := models.GetMembership( store , person.ID , project.ID )
 		if get_err != nil || membership.RemoteName != "New" { t.Errorf( "%s: the portal still says %+v (%v)" , project.Name , membership , get_err ) }
 	}
+}
+
+func TestRenamePersonFromKeepsAChosenName( t *testing.T ) {
+	store := checkStore( t )
+	person , err := models.CreateUser( store , "New" , models.RoleUser )
+	if err != nil { t.Fatal( err ) }
+	label , err := models.LinkAccounts( store , 0 , 0 , []models.Account{ { ProjectID: models.PortalProject , RemoteUserID: person.ID } } )
+	if err != nil { t.Fatal( err ) }
+	if _ , err = models.EditPerson( store , label.ID , "Chosen" , "" ); err != nil { t.Fatal( err ) }
+	if renamed , rename_err := models.RenamePersonFrom( store , label.ID , "Old" , "New" ); renamed || rename_err != nil { t.Fatalf( "%v %v" , renamed , rename_err ) }
+	if renamed , rename_err := models.RenamePersonFrom( store , label.ID , "Chosen" , "New" ); renamed == false || rename_err != nil { t.Fatalf( "%v %v" , renamed , rename_err ) }
 }
 
 func TestRenameAccountsReportsAnAppThatIsDown( t *testing.T ) {

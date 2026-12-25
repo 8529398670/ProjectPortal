@@ -1352,6 +1352,12 @@ directory:
   menu_login: "Log in as them"
   menu_copy_link: "Copy a login link"
   menu_devices: "Signed-in devices"
+  menu_rename: "Rename…"
+  # {name} is the account's name now.
+  rename_title: "Rename {name}"
+  rename_field: "Name"
+  rename_help: "Their accounts in the apps that still have the old name are renamed too."
+  rename_save: "Rename"
   menu_keys: "API keys"
   menu_role: "Role"
   menu_expiry: "Set expiry…"

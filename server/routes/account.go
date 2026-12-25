@@ -284,7 +284,7 @@ func ( handlers *Handlers ) renameAccount( c fiber.Ctx , in *renameAccountReques
 	}
 	handlers.audit( c , logs.KindAuth , "renamed own account" , fiber.Map{ "name": in.DisplayName } )
 	reply = &renameUserReply{ Ok: true , DisplayName: in.DisplayName }
-	reply.Apps = handlers.renameInApps( c , user.ID , user.DisplayName , in.DisplayName )
+	reply.Apps = handlers.renameInApps( c , handlers.store( c ) , user.ID , user.DisplayName , in.DisplayName )
 	return
 }
 

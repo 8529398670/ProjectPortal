@@ -702,7 +702,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.reissueLogin , handlers.Guard.RequireAdmin )
 	apidoc.Mount( app , "POST" , "/api/admin/users/{user_id}/rename" , apidoc.Op{
 		Summary: "Rename someone",
-		Description: "Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name. Their accounts in the apps that still have the old name are renamed too: apps says how each went.",
+		Description: "Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name. Their accounts in the apps that still have the old name are renamed too: apps says how each went. So is the person they are linked to, if still called the old name.",
 		Tag: "Admin",
 		Role: apidoc.Admin,
 		Errors: []int{ 400 , 401 , 403 , 404 , 409 },
@@ -1297,6 +1297,14 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Role: apidoc.Owner,
 		Errors: []int{ 400 , 403 , 404 , 409 , 503 },
 	} , handlers.signInAsPortalUser , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/directory/users/{user_id}/rename" , apidoc.Op{
+		Summary: "Rename one of an instance's accounts",
+		Description: "Change the account's display name (1-80 characters). expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name. Its accounts in the apps that still have the old name are renamed too, and so is the person it is linked to: apps says how each app went.",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 403 , 404 , 409 , 503 },
+	} , handlers.renamePortalUser , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
 	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/directory/{project_id}/accounts" , apidoc.Op{
 		Summary: "Make an app account in an instance for a person",
 		Description: "An account on the app, named after the person and placed with them, and its login link: it works once, for 15 minutes. Hand it to the person; it is a credential.",
@@ -1997,7 +2005,7 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 	server.Register( mcp.ForRoute( "POST /api/admin/users/{user_id}/rename" , handlers.renameUser , mcp.Tool{
 		Name: "admin_rename_user",
 		Title: "Rename someone (admin)",
-		Description: "Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name. Their accounts in the apps that still have the old name are renamed too: apps says how each went.",
+		Description: "Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name. Their accounts in the apps that still have the old name are renamed too: apps says how each went. So is the person they are linked to, if still called the old name.",
 		AdminOnly: true,
 	} , nil ) )
 	server.Register( mcp.ForRoute( "POST /api/admin/users/{user_id}/reset-two-factor" , handlers.resetTwoFactor , mcp.Tool{

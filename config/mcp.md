@@ -922,7 +922,7 @@ Change the label people see on an invite link's join page (1-80 characters). exp
 
 ## admin_rename_user
 
-Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name. Their accounts in the apps that still have the old name are renamed too: apps says how each went.
+Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name. Their accounts in the apps that still have the old name are renamed too: apps says how each went. So is the person they are linked to, if still called the old name.
 
 |  |  |
 |---|---|

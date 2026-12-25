@@ -40,8 +40,9 @@ type renameTarget struct {
 
 // RenameAccounts renames user_id's accounts in the apps from was to name:
 // the ones its memberships sign in to, and the ones linked to the same
-// person. With dry set it only reports. One app failing does not stop the
-// others.
+// person. The person's own name, the label the portal shows beside those
+// accounts, follows by the same rule. With dry set it only reports the
+// accounts. One app failing does not stop the others.
 func RenameAccounts( ctx context.Context , store *db.Store , secret_key string , user_id uint64 , was string , name string , dry bool ) ( rows []AccountRename , err error ) {
 	rows = []AccountRename{}
 	was , name = strings.TrimSpace( was ) , strings.TrimSpace( name )
@@ -68,6 +69,7 @@ func RenameAccounts( ctx context.Context , store *db.Store , secret_key string ,
 			if _ , known := targets[ account ]; known || project == nil { continue }
 			targets[ account ] = renameTarget{ project: project }
 		}
+		if dry == false { _ , err = models.RenamePersonFrom( store , link.PersonID , was , name ) }
 	}
 	for account , target := range targets {
 		rows = append( rows , AccountRename{ ProjectID: account.ProjectID , App: target.project.Name , RemoteUserID: account.RemoteUserID } )

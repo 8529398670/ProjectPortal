@@ -322,10 +322,10 @@ type renameUserReply struct {
 // renameInApps carries a rename here to the account's accounts in the apps
 // (portal.RenameAccounts). The rename here has already happened, so an app
 // that fails is reported in the reply and the log, never as an error.
-func ( handlers *Handlers ) renameInApps( c fiber.Ctx , user_id uint64 , was string , name string ) ( rows []portal.AccountRename ) {
+func ( handlers *Handlers ) renameInApps( c fiber.Ctx , store *db.Store , user_id uint64 , was string , name string ) ( rows []portal.AccountRename ) {
 	ctx , cancel := context.WithTimeout( context.Background() , renameAppsTimeout )
 	defer cancel()
-	rows , rename_err := portal.RenameAccounts( ctx , handlers.store( c ) , handlers.cfg().SecretKey , user_id , was , name , false )
+	rows , rename_err := portal.RenameAccounts( ctx , store , handlers.cfg().SecretKey , user_id , was , name , false )
 	if rename_err != nil { log.Printf( "renaming account %d in its apps: %v" , user_id , rename_err ) }
 	renamed , failed := []string{} , []string{}
 	for _ , row := range rows {
@@ -350,7 +350,7 @@ const renameAppsTimeout = 20 * time.Second
 //     description="Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an "
 //         "admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename "
 //         "is refused with the current name. Their accounts in the apps that still have the old name are renamed "
-//         "too: apps says how each went.",
+//         "too: apps says how each went. So is the person they are linked to, if still called the old name.",
 //     mcp="admin_rename_user",
 // )
 func ( handlers *Handlers ) renameUser( c fiber.Ctx , in *renameUserRequest ) ( reply *renameUserReply , err error ) {
@@ -376,7 +376,7 @@ func ( handlers *Handlers ) renameUser( c fiber.Ctx , in *renameUserRequest ) ( 
 	name := strings.TrimSpace( in.DisplayName )
 	handlers.audit( c , logs.KindAdmin , "user renamed" , fiber.Map{ "user_id": in.UserID , "name": name } )
 	reply = &renameUserReply{ Ok: true , DisplayName: name }
-	reply.Apps = handlers.renameInApps( c , in.UserID , was , name )
+	reply.Apps = handlers.renameInApps( c , handlers.store( c ) , in.UserID , was , name )
 	return
 }
 
