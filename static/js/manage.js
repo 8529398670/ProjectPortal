@@ -2,7 +2,7 @@
 // the portal's admin key there. Its own accounts (make one, a guest, a login
 // link, role, expiry, disable, sign out everywhere, delete), its invite links,
 // and API keys for its accounts. What an app supports comes from its last
-// check (portal contract v2, CROSS_PROJECT.md); what it lacks is explained,
+// check (portal contract v2, plans/CROSS_PROJECT.md); what it lacks is explained,
 // not offered. app.js calls Manage.init( me ) for admins.
 const Manage = {
   projectId: null,

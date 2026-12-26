@@ -113,7 +113,7 @@ type Me struct {
 	IsOwner     bool   `json:"is_owner"`
 	APIKeyName  string `json:"api_key_name"`
 	Version     string `json:"version"`
-	// Contract and Capabilities are portal contract v2 (CROSS_PROJECT.md):
+	// Contract and Capabilities are portal contract v2 (plans/CROSS_PROJECT.md):
 	// 0 and empty on an app from before it.
 	Contract     int      `json:"contract"`
 	Capabilities []string `json:"capabilities"`

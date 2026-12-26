@@ -17,7 +17,7 @@ import (
 
 // Manage project: running a catalog app's accounts, invite links and API keys
 // from here, through the admin key the portal holds there (portal contract
-// v2, CROSS_PROJECT.md). Each action that needs a capability checks the app
+// v2, plans/CROSS_PROJECT.md). Each action that needs a capability checks the app
 // has it first, and says which upgrade it is missing when it does not.
 //
 // Minting an API key on another app is browser-only, like every route that

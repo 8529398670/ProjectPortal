@@ -18,6 +18,7 @@ config/secret.key
 config/config.yaml.*
 config/.config.yaml.*
 *.md
+plans/
 docker/
 scripts/
 misc/

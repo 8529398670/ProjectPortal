@@ -8,7 +8,7 @@ the go-webserver and python-webserver skills.
 Work on `master` only. Don't commit: leave that to `gitPushUpdate.sh`.
 
 Before you start:
-- Read `~/WORKSPACE/PROJECTS/ProjectPortal/CROSS_PROJECT.md`, for the v2
+- Read `~/WORKSPACE/PROJECTS/ProjectPortal/plans/CROSS_PROJECT.md`, for the v2
   contract and how it went wrong.
 - Read Rook's `server/routes/admin_games.go` (`RequireAccountAdmin`) and
   `server/routes/account_admin_test.go`, for the fix that motivated item 1.

@@ -14,7 +14,7 @@ import (
 	security "projectportal/server/security"
 )
 
-// Import data from someone (PLAN-duplicate-users.md, layer 2): on each app
+// Import data from someone (plans/PLAN-duplicate-users.md, layer 2): on each app
 // both people are on, the app copies what the source has there into the
 // target's account there (capability user_data_copy). Nothing passes
 // through the portal: the app does the copy inside itself. A dry run asks

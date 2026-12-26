@@ -209,7 +209,7 @@ func ( handlers *Handlers ) getMe( c fiber.Ctx , in *apidoc.None ) ( reply *meRe
 // portalContract is the version of ProjectPortal's contract this app
 // speaks: what it may call from outside, field for field (the "Portal
 // contract" section of the go-webserver skill's SKILL.md, which ProjectPortal's
-// CROSS_PROJECT.md points at). The webserver-upgrade skill's status reads it.
+// plans/CROSS_PROJECT.md points at). The webserver-upgrade skill's status reads it.
 const portalContract = 4
 
 // capabilities are the optional parts of that contract this app has on right

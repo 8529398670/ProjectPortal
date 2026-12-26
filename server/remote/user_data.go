@@ -8,7 +8,7 @@ import (
 
 // CapUserDataCopy: the app copies one account's data to another inside
 // itself (POST /api/admin/users/{user_id}/copy-from). See
-// PROMPT-user-data-copy.md for the contract.
+// plans/PROMPT-user-data-copy.md for the contract.
 const CapUserDataCopy = "user_data_copy"
 
 // Name clash modes for CopyUserData.

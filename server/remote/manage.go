@@ -9,7 +9,7 @@ import (
 	time "time"
 )
 
-// Running an app from outside: portal contract v2 (CROSS_PROJECT.md, "Portal
+// Running an app from outside: portal contract v2 (plans/CROSS_PROJECT.md, "Portal
 // contract v2"). Each call needs the capability named on it in the app's
 // /api/me; the portal checks Has before offering it, and an app that is
 // behind answers 404 or 403, which reaches the admin in the app's own words.

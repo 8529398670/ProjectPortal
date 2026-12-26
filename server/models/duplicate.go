@@ -16,7 +16,7 @@ import (
 // (role, expiry, shortcuts, themes) and nothing they sign in with (no
 // password, username, PIN, two-factor, session, key or login link). Their
 // accounts on the apps are made by the route, one app at a time, since each
-// is another server. See PLAN-duplicate-users.md.
+// is another server. See plans/PLAN-duplicate-users.md.
 
 // ErrCannotDuplicate is the owner seat, a service account, or the owner.
 var ErrCannotDuplicate = errors.New( "the owner and service accounts cannot be duplicated" )

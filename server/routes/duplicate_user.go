@@ -17,7 +17,7 @@ import (
 	security "projectportal/server/security"
 )
 
-// Duplicating a person (PLAN-duplicate-users.md, layer 1): a new account
+// Duplicating a person (plans/PLAN-duplicate-users.md, layer 1): a new account
 // here with the source's role and settings, and a new, empty account on each
 // app the source is on, with the same role there. The app accounts are made
 // after the account here, one server each, so one app that refuses or is
