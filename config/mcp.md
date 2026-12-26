@@ -51,6 +51,7 @@ Every tool POST /mcp offers. Written by scripts/api_docs.sh from the registered 
 | [`admin_list_users`](#admin_list_users) | [`GET /api/admin/users`](api.md#get-apiadminusers) | admin keys | List users (admin) |
 | [`admin_list_view_links`](#admin_list_view_links) | [`GET /api/admin/users/{user_id}/view-links`](api.md#get-apiadminusersuser_idview-links) | admin keys | An account's view links (admin) |
 | [`admin_merge_people`](#admin_merge_people) | [`POST /api/admin/people/merge`](api.md#post-apiadminpeoplemerge) | admin keys | Merge two people (admin) |
+| [`admin_merge_users`](#admin_merge_users) | [`POST /api/admin/users/{user_id}/merge-from`](api.md#post-apiadminusersuser_idmerge-from) | admin keys | Merge another account into this one (admin) |
 | [`admin_order_catalog`](#admin_order_catalog) | [`POST /api/admin/projects/order`](api.md#post-apiadminprojectsorder) | admin keys | Order the catalog (admin) |
 | [`admin_project_access`](#admin_project_access) | [`GET /api/admin/projects/{project_id}/access`](api.md#get-apiadminprojectsproject_idaccess) | admin keys | Who may use a project (admin) |
 | [`admin_reissue_login`](#admin_reissue_login) | [`POST /api/admin/users/{user_id}/reissue-login`](api.md#post-apiadminusersuser_idreissue-login) | admin keys | A new login link for an account (admin) |
@@ -828,6 +829,26 @@ Every account of from goes to into, with its notes, and from is deleted.
 |---|---|---|---|---|
 | `from` | integer | yes | at least 1 | The person folded into them, then gone. |
 | `into` | integer | yes | at least 1 | The person who stays. |
+
+## admin_merge_users
+
+Everything from_user_id holds here goes to this account, and from_user_id is deleted. Its signed-in devices and API keys keep working, as this account. This account keeps its own name, role, password, two-factor and settings. Apps only from_user_id is on move over. On an app both have an account on, this account's is kept, the app copies the other's data into it where it can (user_data_copy), and the spare account is left working or, for switch_off_project_ids, switched off; one whose copy failed is left on. Unused login links and view links of from_user_id stop working. Neither account may be the owner, a service account or disabled (409), only the owner merges an admin (403), and nobody merges away their own account (400). It cannot be undone. dry_run answers what would happen.
+
+|  |  |
+|---|---|
+| Route | [`POST /api/admin/users/{user_id}/merge-from`](api.md#post-apiadminusersuser_idmerge-from) |
+| Read only | no |
+| Destructive | yes |
+
+**Arguments**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `dry_run` | boolean | no |  | Answer what would happen, and change nothing. |
+| `from_user_id` | integer | yes | at least 1 | The account merged into this one, then gone, from GET /api/admin/users. |
+| `on_name_clash` | string | no | one of `suffix`, `merge`, `skip`; default `suffix` | When data is copied in an app and the name is taken: suffix copies it with (from <name>) added; merge puts the items into the existing one where the app can; skip leaves it out. |
+| `switch_off_project_ids` | array of integer | no |  | Apps both have an account on, where from_user_id's is switched off after the merge: its devices there are signed out. On the rest it is left working. Only apps the dry run answers can_switch_off for. |
+| `user_id` | integer | yes | at least 1 | The account's id, from GET /api/admin/users (admin_list_users over MCP). |
 
 ## admin_order_catalog
 

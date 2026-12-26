@@ -2297,6 +2297,150 @@
         ],
         "type": "object"
       },
+      "MergedApp": {
+        "properties": {
+          "can_switch_off": {
+            "description": "Whether the spare may be named in switch_off_project_ids.",
+            "type": "boolean"
+          },
+          "data": {
+            "description": "With status both, the going account's data there: copied; will_copy on a dry run; skipped: the app cannot copy it; failed: it refused or did not answer. none otherwise.",
+            "enum": [
+              "copied",
+              "will_copy",
+              "skipped",
+              "failed",
+              "none"
+            ],
+            "type": "string"
+          },
+          "data_count": {
+            "description": "How many records were copied or merged.",
+            "type": "integer"
+          },
+          "data_note": {
+            "description": "Why the data was not copied, or what the app left out. Empty otherwise.",
+            "type": "string"
+          },
+          "kept_from": {
+            "description": "Whether the staying account is kept from this app, so it cannot open it.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "integer"
+          },
+          "spare": {
+            "description": "With status both, the going account's own account there: kept working; off: switched off; failed: still on, see spare_note. none otherwise.",
+            "enum": [
+              "none",
+              "kept",
+              "off",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "spare_name": {
+            "description": "The spare account's name there.",
+            "type": "string"
+          },
+          "spare_note": {
+            "description": "Why the spare could not be switched off. Empty otherwise.",
+            "type": "string"
+          },
+          "status": {
+            "description": "moved: only the going account was on it, and its account there is now the staying one's (moves on a dry run); same: both already shared one account there; both: each had its own, and the staying one's is kept.",
+            "enum": [
+              "moves",
+              "moved",
+              "same",
+              "both"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "can_switch_off",
+          "data",
+          "data_count",
+          "data_note",
+          "kept_from",
+          "name",
+          "project_id",
+          "spare",
+          "spare_name",
+          "spare_note",
+          "status"
+        ],
+        "type": "object"
+      },
+      "MergedUser": {
+        "properties": {
+          "api_keys": {
+            "description": "Live API keys that carry over.",
+            "type": "integer"
+          },
+          "apps": {
+            "description": "Each app the going account is on, by name.",
+            "items": {
+              "$ref": "#/components/schemas/MergedApp"
+            },
+            "type": "array"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "from_name": {
+            "type": "string"
+          },
+          "from_role": {
+            "type": "string"
+          },
+          "login_links": {
+            "description": "Unused login links that stop working.",
+            "type": "integer"
+          },
+          "role": {
+            "type": "string"
+          },
+          "role_rises": {
+            "description": "The going account's devices gain a higher role by the merge.",
+            "type": "boolean"
+          },
+          "sessions": {
+            "description": "Signed-in devices that carry over.",
+            "type": "integer"
+          },
+          "user_id": {
+            "description": "The account that stays.",
+            "type": "integer"
+          },
+          "view_links": {
+            "description": "View links that stop working.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "api_keys",
+          "apps",
+          "display_name",
+          "dry_run",
+          "from_name",
+          "from_role",
+          "login_links",
+          "role",
+          "role_rises",
+          "sessions",
+          "user_id",
+          "view_links"
+        ],
+        "type": "object"
+      },
       "Mirror": {
         "description": "A mirror: from_user_id's data kept copied into to_user_id's, and back when two_way.",
         "properties": {
@@ -13167,6 +13311,117 @@
         "x-required-role": "admin"
       },
       "x-feature": "api_keys"
+    },
+    "/api/admin/users/{user_id}/merge-from": {
+      "post": {
+        "description": "Everything from_user_id holds here goes to this account, and from_user_id is deleted. Its signed-in devices and API keys keep working, as this account. This account keeps its own name, role, password, two-factor and settings. Apps only from_user_id is on move over. On an app both have an account on, this account's is kept, the app copies the other's data into it where it can (user_data_copy), and the spare account is left working or, for switch_off_project_ids, switched off; one whose copy failed is left on. Unused login links and view links of from_user_id stop working. Neither account may be the owner, a service account or disabled (409), only the owner merges an admin (403), and nobody merges away their own account (400). It cannot be undone. dry_run answers what would happen.",
+        "operationId": "post_api_admin_users_user_id_merge_from",
+        "parameters": [
+          {
+            "description": "The account's id, from GET /api/admin/users (admin_list_users over MCP).",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "dry_run": {
+                    "description": "Answer what would happen, and change nothing.",
+                    "type": "boolean"
+                  },
+                  "from_user_id": {
+                    "description": "The account merged into this one, then gone, from GET /api/admin/users.",
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "on_name_clash": {
+                    "default": "suffix",
+                    "description": "When data is copied in an app and the name is taken: suffix copies it with (from <name>) added; merge puts the items into the existing one where the app can; skip leaves it out.",
+                    "enum": [
+                      "suffix",
+                      "merge",
+                      "skip"
+                    ],
+                    "type": "string"
+                  },
+                  "switch_off_project_ids": {
+                    "description": "Apps both have an account on, where from_user_id's is switched off after the merge: its devices there are signed out. On the rest it is left working. Only apps the dry run answers can_switch_off for.",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "maxItems": 500,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "from_user_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergedUser"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Merge another account into this one",
+        "tags": [
+          "Admin"
+        ],
+        "x-required-role": "admin"
+      }
     },
     "/api/admin/users/{user_id}/project-accounts": {
       "post": {

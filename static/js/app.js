@@ -750,6 +750,14 @@ const App = {
         } },
       } );
 
+      // Merging this account into another ends in deleting it, so it follows
+      // the delete rules. A disabled one is refused by the server.
+      const mergeButton = !canDelete || user.kind !== "person" || user.disabled ? null : Dom.el( "button" , {
+        class: "btn btn-sm btn-outline-danger",
+        text: I18n.get( "admin.merge_button" ),
+        on: { click: () => App.onMergeUser( user ) },
+      } );
+
       // Only for someone who lost their phone and recovery codes. Who may
       // reset whom follows the delete rules; the owner's is shell-only.
       const canReset = user.two_factor && !isProtected && App.mayManage( user );
@@ -844,6 +852,7 @@ const App = {
             revokeButton,
             projectsButton,
             toggleButton,
+            mergeButton,
             deleteButton,
           ] ),
         ] } ),
@@ -962,6 +971,96 @@ const App = {
     } catch ( error ) {
       this.showError( error.message );
     }
+  },
+
+  // Merge asks who stays, then asks the server what the merge would do (a
+  // dry run, rolled back there), and shows that with a choice for each app
+  // where both have an account: leave the spare one working, or switch it off.
+  async onMergeUser( user ) {
+    let people = [];
+    try {
+      for ( let offset = 0; offset !== null && offset !== undefined; ) {
+        const page = await Api.listUsers( offset , {} );
+        people = people.concat( page.users );
+        offset = page.next;
+      }
+    } catch ( error ) {
+      this.showError( error.message );
+      return;
+    }
+    people = people.filter( ( other ) => other.id !== user.id && other.kind === "person" && !other.disabled
+      && ( other.id === this.currentUser.id ? !other.owner : this.mayManage( other ) ) );
+    if ( !people.length ) {
+      this.showError( I18n.get( "admin.merge_no_people" ) );
+      return;
+    }
+    const choice = await Dom.form( {
+      title: I18n.get( "admin.merge_heading" ).replace( "{from}" , () => user.display_name ),
+      submit: I18n.get( "admin.merge_check" ),
+      fields: [
+        { name: "into" , type: "select" , label: I18n.get( "admin.merge_into_label" ) ,
+          help: I18n.get( "admin.merge_into_help" ).replaceAll( "{from}" , () => user.display_name ) ,
+          options: people.map( ( other ) => ( { value: String( other.id ) , label: other.display_name + ( other.username ? " (" + other.username + ")" : "" ) + " · #" + other.id } ) ) },
+        { name: "on_name_clash" , type: "select" , label: I18n.get( "admin.merge_clash_label" ) ,
+          options: [ "suffix" , "merge" , "skip" ].map( ( mode ) => ( { value: mode , label: I18n.get( "admin.merge_clash_" + mode ) } ) ) },
+      ],
+      save: async ( values ) => {
+        const body = { from_user_id: user.id , on_name_clash: values.on_name_clash };
+        const plan = await Api.mergeUser( Number( values.into ) , Object.assign( { dry_run: true } , body ) );
+        return { body , plan };
+      },
+    } );
+    if ( choice === null ) return;
+
+    const plan = choice.plan;
+    const roleLabel = ( role ) => I18n.get( "admin.role_" + role ) || role;
+    const said = ( key , more ) => Object.entries( Object.assign( { from: plan.from_name , into: plan.display_name } , more ) )
+      .reduce( ( text , [ name , value ] ) => text.replaceAll( "{" + name + "}" , () => String( value ) ) , I18n.get( key ) );
+    const names = ( apps ) => apps.map( ( app ) => app.name ).join( ", " );
+    const moves = plan.apps.filter( ( app ) => app.status === "moves" );
+    const same = plan.apps.filter( ( app ) => app.status === "same" );
+    const both = plan.apps.filter( ( app ) => app.status === "both" );
+    const kept = plan.apps.filter( ( app ) => app.kept_from );
+    const lines = [ said( "admin.merge_line_devices" , { sessions: plan.sessions , keys: plan.api_keys } ) ];
+    if ( plan.role_rises || plan.role !== plan.from_role ) lines.push( said( plan.role_rises ? "admin.merge_line_role_rises" : "admin.merge_line_role" , { role: roleLabel( plan.role ) , was: roleLabel( plan.from_role ) } ) );
+    if ( moves.length ) lines.push( said( "admin.merge_line_moves" , { apps: names( moves ) } ) );
+    if ( same.length ) lines.push( said( "admin.merge_line_same" , { apps: names( same ) } ) );
+    if ( kept.length ) lines.push( said( "admin.merge_line_kept_from" , { apps: names( kept ) } ) );
+    lines.push( said( "admin.merge_line_gone" ) );
+
+    const dataLine = ( app ) => said( "admin.merge_data_" + app.data , { count: app.data_count , note: app.data_note } )
+      + ( app.data === "will_copy" && app.data_note ? " (" + app.data_note + ")" : "" );
+    const fields = [ { name: "summary" , type: "custom" , build: () => ( {
+      element: Dom.el( "ul" , { class: "mb-0 ps-3" , children: lines.map( ( line ) => Dom.el( "li" , { text: line } ) ) } ),
+      read: () => null,
+    } ) } ];
+    both.forEach( ( app ) => {
+      const options = [ { value: "keep" , label: I18n.get( "admin.merge_spare_keep" ) } ];
+      if ( app.can_switch_off ) options.push( { value: "off" , label: I18n.get( "admin.merge_spare_off" ) } );
+      fields.push( { name: "spare-" + app.project_id , type: "select" , options: options , value: "keep" ,
+        label: said( "admin.merge_spare_label" , { app: app.name , spare: app.spare_name || plan.from_name } ) ,
+        help: dataLine( app ) + ( app.spare_note ? " " + said( "admin.merge_spare_note" , { note: app.spare_note } ) : "" ) } );
+    } );
+    const done = await Dom.form( {
+      title: said( "admin.merge_confirm_heading" ),
+      submit: I18n.get( "admin.merge_go" ),
+      fields: fields,
+      save: ( values ) => Api.mergeUser( plan.user_id , Object.assign( {
+        switch_off_project_ids: both.filter( ( app ) => values[ "spare-" + app.project_id ] === "off" ).map( ( app ) => app.project_id ) ,
+      } , choice.body ) ),
+    } );
+    if ( done === null ) return;
+    await this.refreshAfterUserChange();
+    const problems = [];
+    done.apps.forEach( ( app ) => {
+      if ( app.data === "failed" ) problems.push( said( "admin.merge_failed_data" , { app: app.name , note: app.data_note } ) );
+      if ( app.spare === "failed" ) problems.push( said( "admin.merge_failed_spare" , { app: app.name , note: app.spare_note } ) );
+    } );
+    if ( problems.length ) {
+      this.showError( said( "admin.merge_done_problems" , { list: problems.join( "; " ) } ) );
+      return;
+    }
+    Dom.toast( said( "admin.merge_done_toast" ) , "ok" );
   },
 
   async onProjectAccountsOff( user ) {

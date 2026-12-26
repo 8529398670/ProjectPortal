@@ -679,6 +679,13 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Status: 201,
 		Errors: []int{ 400 , 401 , 403 , 404 },
 	} , handlers.mintKeyForUser , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAdmin )
+	apidoc.Mount( app , "POST" , "/api/admin/users/{user_id}/merge-from" , apidoc.Op{
+		Summary: "Merge another account into this one",
+		Description: "Everything from_user_id holds here goes to this account, and from_user_id is deleted. Its signed-in devices and API keys keep working, as this account. This account keeps its own name, role, password, two-factor and settings. Apps only from_user_id is on move over. On an app both have an account on, this account's is kept, the app copies the other's data into it where it can (user_data_copy), and the spare account is left working or, for switch_off_project_ids, switched off; one whose copy failed is left on. Unused login links and view links of from_user_id stop working. Neither account may be the owner, a service account or disabled (409), only the owner merges an admin (403), and nobody merges away their own account (400). It cannot be undone. dry_run answers what would happen.",
+		Tag: "Admin",
+		Role: apidoc.Admin,
+		Errors: []int{ 400 , 401 , 403 , 404 , 409 },
+	} , handlers.mergeUser , handlers.Guard.RequireAdmin )
 	apidoc.Mount( app , "POST" , "/api/admin/users/{user_id}/project-accounts" , apidoc.Op{
 		Summary: "Disable someone's accounts on every project",
 		Description: "For every project they are on, disable their account there (on_project disable) or end its sessions, links and keys (revoke). Use it before disabling or deleting them here. Answers how each project took it. Only the owner does it to an admin; nobody does it to the owner.",
@@ -1967,6 +1974,13 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 		Name: "admin_merge_people",
 		Title: "Merge two people (admin)",
 		Description: "Every account of from goes to into, with its notes, and from is deleted.",
+		AdminOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/users/{user_id}/merge-from" , handlers.mergeUser , mcp.Tool{
+		Name: "admin_merge_users",
+		Title: "Merge another account into this one (admin)",
+		Description: "Everything from_user_id holds here goes to this account, and from_user_id is deleted. Its signed-in devices and API keys keep working, as this account. This account keeps its own name, role, password, two-factor and settings. Apps only from_user_id is on move over. On an app both have an account on, this account's is kept, the app copies the other's data into it where it can (user_data_copy), and the spare account is left working or, for switch_off_project_ids, switched off; one whose copy failed is left on. Unused login links and view links of from_user_id stop working. Neither account may be the owner, a service account or disabled (409), only the owner merges an admin (403), and nobody merges away their own account (400). It cannot be undone. dry_run answers what would happen.",
+		Destructive: true,
 		AdminOnly: true,
 	} , nil ) )
 	server.Register( mcp.ForRoute( "POST /api/admin/projects/order" , handlers.orderProjects , mcp.Tool{

@@ -1491,6 +1491,7 @@ Off by default. When on, the key may ask POST /api/account/login-link for a link
 | POST | [`/api/admin/users/{user_id}/export`](#post-apiadminusersuser_idexport) | Export an account's data to move it | browser session or API key, admins |
 | POST | [`/api/admin/users/{user_id}/import`](#post-apiadminusersuser_idimport) | Import an account's data from another instance | browser session or API key, admins |
 | POST | [`/api/admin/users/{user_id}/import-from`](#post-apiadminusersuser_idimport-from) | Import someone's data into an account | browser session or API key, admins |
+| POST | [`/api/admin/users/{user_id}/merge-from`](#post-apiadminusersuser_idmerge-from) | Merge another account into this one | browser session or API key, admins |
 | POST | [`/api/admin/users/{user_id}/reissue-login`](#post-apiadminusersuser_idreissue-login) | A new login link for an account | browser session or API key, admins |
 | POST | [`/api/admin/users/{user_id}/rename`](#post-apiadminusersuser_idrename) | Rename someone | browser session or API key, admins |
 | POST | [`/api/admin/users/{user_id}/reset-two-factor`](#post-apiadminusersuser_idreset-two-factor) | Turn off an account's two-factor | browser session or API key, admins |
@@ -2022,6 +2023,38 @@ On each app both accounts are on, the app copies what from_user_id has there int
 **Reply 200**: Success
 
 [`ImportedData`](#importeddata).
+
+### POST /api/admin/users/{user_id}/merge-from
+
+Merge another account into this one
+
+Everything from_user_id holds here goes to this account, and from_user_id is deleted. Its signed-in devices and API keys keep working, as this account. This account keeps its own name, role, password, two-factor and settings. Apps only from_user_id is on move over. On an app both have an account on, this account's is kept, the app copies the other's data into it where it can (user_data_copy), and the spare account is left working or, for switch_off_project_ids, switched off; one whose copy failed is left on. Unused login links and view links of from_user_id stop working. Neither account may be the owner, a service account or disabled (409), only the owner merges an admin (403), and nobody merges away their own account (400). It cannot be undone. dry_run answers what would happen.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| MCP tool | [`admin_merge_users`](mcp.md#admin_merge_users) |
+| Errors | 400, 401, 403, 404, 409, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `user_id` | path | integer | yes | at least 1 | The account's id, from GET /api/admin/users (admin_list_users over MCP). |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `dry_run` | boolean | no |  | Answer what would happen, and change nothing. |
+| `from_user_id` | integer | yes | at least 1 | The account merged into this one, then gone, from GET /api/admin/users. |
+| `on_name_clash` | string | no | one of `suffix`, `merge`, `skip`; default `suffix` | When data is copied in an app and the name is taken: suffix copies it with (from <name>) added; merge puts the items into the existing one where the app can; skip leaves it out. |
+| `switch_off_project_ids` | array of integer | no |  | Apps both have an account on, where from_user_id's is switched off after the merge: its devices there are signed out. On the rest it is left working. Only apps the dry run answers can_switch_off for. |
+
+**Reply 200**: Success
+
+[`MergedUser`](#mergeduser).
 
 ### POST /api/admin/users/{user_id}/reissue-login
 
@@ -7061,6 +7094,39 @@ One of these:
 |---|---|---|---|---|
 | `display_name` | string | yes |  |  |
 | `id` | integer | yes |  |  |
+
+### MergedApp
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `can_switch_off` | boolean | yes |  | Whether the spare may be named in switch_off_project_ids. |
+| `data` | string | yes | one of `copied`, `will_copy`, `skipped`, `failed`, `none` | With status both, the going account's data there: copied; will_copy on a dry run; skipped: the app cannot copy it; failed: it refused or did not answer. none otherwise. |
+| `data_count` | integer | yes |  | How many records were copied or merged. |
+| `data_note` | string | yes |  | Why the data was not copied, or what the app left out. Empty otherwise. |
+| `kept_from` | boolean | yes |  | Whether the staying account is kept from this app, so it cannot open it. |
+| `name` | string | yes |  |  |
+| `project_id` | integer | yes |  |  |
+| `spare` | string | yes | one of `none`, `kept`, `off`, `failed` | With status both, the going account's own account there: kept working; off: switched off; failed: still on, see spare_note. none otherwise. |
+| `spare_name` | string | yes |  | The spare account's name there. |
+| `spare_note` | string | yes |  | Why the spare could not be switched off. Empty otherwise. |
+| `status` | string | yes | one of `moves`, `moved`, `same`, `both` | moved: only the going account was on it, and its account there is now the staying one's (moves on a dry run); same: both already shared one account there; both: each had its own, and the staying one's is kept. |
+
+### MergedUser
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `api_keys` | integer | yes |  | Live API keys that carry over. |
+| `apps` | array of [`MergedApp`](#mergedapp) | yes |  | Each app the going account is on, by name. |
+| `display_name` | string | yes |  |  |
+| `dry_run` | boolean | yes |  |  |
+| `from_name` | string | yes |  |  |
+| `from_role` | string | yes |  |  |
+| `login_links` | integer | yes |  | Unused login links that stop working. |
+| `role` | string | yes |  |  |
+| `role_rises` | boolean | yes |  | The going account's devices gain a higher role by the merge. |
+| `sessions` | integer | yes |  | Signed-in devices that carry over. |
+| `user_id` | integer | yes |  | The account that stays. |
+| `view_links` | integer | yes |  | View links that stop working. |
 
 ### Mirror
 

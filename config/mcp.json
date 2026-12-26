@@ -1770,6 +1770,61 @@
     {
       "adminOnly": true,
       "annotations": {
+        "destructiveHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Merge another account into this one (admin)"
+      },
+      "description": "Everything from_user_id holds here goes to this account, and from_user_id is deleted. Its signed-in devices and API keys keep working, as this account. This account keeps its own name, role, password, two-factor and settings. Apps only from_user_id is on move over. On an app both have an account on, this account's is kept, the app copies the other's data into it where it can (user_data_copy), and the spare account is left working or, for switch_off_project_ids, switched off; one whose copy failed is left on. Unused login links and view links of from_user_id stop working. Neither account may be the owner, a service account or disabled (409), only the owner merges an admin (403), and nobody merges away their own account (400). It cannot be undone. dry_run answers what would happen.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "dry_run": {
+            "description": "Answer what would happen, and change nothing.",
+            "type": "boolean"
+          },
+          "from_user_id": {
+            "description": "The account merged into this one, then gone, from GET /api/admin/users.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "on_name_clash": {
+            "default": "suffix",
+            "description": "When data is copied in an app and the name is taken: suffix copies it with (from <name>) added; merge puts the items into the existing one where the app can; skip leaves it out.",
+            "enum": [
+              "suffix",
+              "merge",
+              "skip"
+            ],
+            "type": "string"
+          },
+          "switch_off_project_ids": {
+            "description": "Apps both have an account on, where from_user_id's is switched off after the merge: its devices there are signed out. On the rest it is left working. Only apps the dry run answers can_switch_off for.",
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "user_id": {
+            "description": "The account's id, from GET /api/admin/users (admin_list_users over MCP).",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from_user_id",
+          "user_id"
+        ],
+        "type": "object"
+      },
+      "name": "admin_merge_users",
+      "route": "POST /api/admin/users/{user_id}/merge-from",
+      "title": "Merge another account into this one (admin)"
+    },
+    {
+      "adminOnly": true,
+      "annotations": {
         "destructiveHint": false,
         "openWorldHint": false,
         "readOnlyHint": false,
