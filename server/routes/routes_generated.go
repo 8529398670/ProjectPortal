@@ -1633,7 +1633,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.leaveProject , handlers.Guard.RequireLogin )
 	apidoc.Mount( app , "POST" , "/api/projects/{project_id}/open" , apidoc.Op{
 		Summary: "Sign in to a project",
-		Description: "A fresh login link for your account on a project you are on: with your own key when you attached one, otherwise made by the portal's admin key there; the portal's owner is signed in as the project's owner (409 when it cannot be yet). An API key needs Sign-in links switched on for it (403 otherwise). 409 when you are not on it yet (join it), 424 when the project refused, with what it said.",
+		Description: "A fresh login link for your account on a project you are on: with your own key when you attached one, otherwise made by the portal's admin key there; the portal's owner is signed in as the project's owner (409 when it cannot be yet). An account that was deleted on the project is replaced by a new, empty one. An API key needs Sign-in links switched on for it (403 otherwise). 409 when you are not on it yet (join it), 424 when the project refused, with what it said.",
 		Tag: "Projects",
 		Errors: []int{ 400 , 401 , 403 , 404 , 409 , 424 },
 	} , handlers.openProject , handlers.Guard.RequireLogin )
@@ -2299,7 +2299,7 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 	server.Register( mcp.ForRoute( "POST /api/projects/{project_id}/open" , handlers.openProject , mcp.Tool{
 		Name: "open_project",
 		Title: "Sign in to a project",
-		Description: "A fresh login link for your account on a project you are on: with your own key when you attached one, otherwise made by the portal's admin key there; the portal's owner is signed in as the project's owner (409 when it cannot be yet). An API key needs Sign-in links switched on for it (403 otherwise). 409 when you are not on it yet (join it), 424 when the project refused, with what it said. Only works if this key was allowed to make sign-in links, on the API keys card. Answers login_url: give it to the person to open (it works once, for 15 minutes).",
+		Description: "A fresh login link for your account on a project you are on: with your own key when you attached one, otherwise made by the portal's admin key there; the portal's owner is signed in as the project's owner (409 when it cannot be yet). An account that was deleted on the project is replaced by a new, empty one. An API key needs Sign-in links switched on for it (403 otherwise). 409 when you are not on it yet (join it), 424 when the project refused, with what it said. Only works if this key was allowed to make sign-in links, on the API keys card. Answers login_url: give it to the person to open (it works once, for 15 minutes).",
 	} , nil ) )
 	server.Register( mcp.ForRoute( "POST /api/projects/{project_id}/own-key/remove" , handlers.removeOwnKey , mcp.Tool{
 		Name: "remove_own_project_key",

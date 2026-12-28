@@ -226,12 +226,12 @@ func ( handlers *Handlers ) joinProject( c fiber.Ctx , in *projectIDPath ) ( rep
 // expires_at (nil: never). A returning member keeps the account they had,
 // as it was.
 func ( handlers *Handlers ) joinAs( c fiber.Ctx , project *models.Project , user *models.User , with_link bool , role string , expires_at *time.Time ) ( reply *projectLinkReply , err error ) {
-	lock_key := handlers.store( c ).Scope() + ":" + strconv.FormatUint( user.ID , 10 ) + ":" + strconv.FormatUint( project.ID , 10 )
-	if _ , busy := joinLocks.LoadOrStore( lock_key , true ); busy {
+	unlock , ok := handlers.lockJoin( c , user.ID , project.ID )
+	if ok == false {
 		err = refuse( fiber.StatusConflict , "already joining this project" )
 		return
 	}
-	defer joinLocks.Delete( lock_key )
+	defer unlock()
 
 	existing , get_err := models.GetMembership( handlers.store( c ) , user.ID , project.ID )
 	if get_err == nil && existing.Active() {
@@ -256,10 +256,11 @@ func ( handlers *Handlers ) joinAs( c fiber.Ctx , project *models.Project , user
 	var remote_err error
 	membership := models.Membership{ UserID: user.ID , ProjectID: project.ID , Via: models.ViaJoined , RemoteName: user.DisplayName , RemoteRole: role , RemoteExpiresAt: expires_at }
 	if existing != nil && existing.RemoteUserID != 0 {
-		// Left earlier: the account there is still theirs.
+		// Left earlier: the account there is still theirs, or a new one when
+		// it was deleted in the app since.
 		membership = *existing
 		membership.LeftAt = nil
-		link , remote_err = remote.ReissueLogin( ctx , project.BaseURL , key , existing.RemoteUserID )
+		link , _ , remote_err = handlers.memberLink( ctx , c , project , key , user , &membership )
 	} else {
 		link , remote_err = remote.CreateUserAs( ctx , project.BaseURL , key , remote.NewAccount{ Name: user.DisplayName , Role: role , ExpiresAt: expires_at } )
 		if link != nil { membership.RemoteUserID = link.RemoteUserID }
@@ -294,7 +295,8 @@ func keySignInRefusal( c fiber.Ctx ) ( refused *refusal ) {
 //     tag="Projects", errors=(404, 409, 424),
 //     description="A fresh login link for your account on a project you are on: with your own key when "
 //         "you attached one, otherwise made by the portal's admin key there; the portal's owner is signed in as "
-//         "the project's owner (409 when it cannot be yet). An API key needs Sign-in links "
+//         "the project's owner (409 when it cannot be yet). An account that was deleted on the project "
+//         "is replaced by a new, empty one. An API key needs Sign-in links "
 //         "switched on for it (403 otherwise). 409 when you are not on it yet (join it), 424 when the "
 //         "project refused, with what it said.",
 //     mcp_note="Only works if this key was allowed to make sign-in links, on the API keys card. Answers "
@@ -328,6 +330,7 @@ func ( handlers *Handlers ) openProject( c fiber.Ctx , in *projectIDPath ) ( rep
 		key , key_refused := handlers.adminKeyOf( project )
 		if key_refused != nil { return nil , key_refused }
 		link , remote_err = remote.ReissueLogin( ctx , project.BaseURL , key , membership.RemoteUserID )
+		if accountMissing( remote_err ) { link , remote_err = handlers.openLost( ctx , c , project , key , user ) }
 	} else {
 		key , open_err := models.OpenRemoteKey( handlers.cfg().SecretKey , membership.PersonalKey )
 		if open_err != nil { return nil , open_err }

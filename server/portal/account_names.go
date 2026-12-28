@@ -127,7 +127,7 @@ func renameAccount( ctx context.Context , secret_key string , target renameTarge
 	if target.project.AdminKey == "" || target.project.KeyStatus != models.KeyOK { return errors.New( "no working admin key" ) }
 	key , err := models.OpenRemoteKey( secret_key , target.project.AdminKey )
 	if err != nil { return }
-	user , err := remoteUser( ctx , base_url , key , row.RemoteUserID )
+	user , err := RemoteUser( ctx , base_url , key , row.RemoteUserID )
 	if err != nil { return }
 	switch {
 	case user == nil:
@@ -159,8 +159,9 @@ func leaveName( row *AccountRename , was string , name string ) ( leave bool ) {
 	return
 }
 
-// remoteUser is one account as the app lists it now, or nil.
-func remoteUser( ctx context.Context , base_url string , key string , remote_user_id uint64 ) ( found *remote.User , err error ) {
+// RemoteUser is one account as the app lists it now, or nil when it is not
+// there. A list too long to read to the end is an error, not a nil.
+func RemoteUser( ctx context.Context , base_url string , key string , remote_user_id uint64 ) ( found *remote.User , err error ) {
 	offset := 0
 	for page := 0 ; page < maxUserPages ; page++ {
 		users , next , _ , list_err := remote.ListUsers( ctx , base_url , key , "" , offset )
@@ -171,5 +172,6 @@ func remoteUser( ctx context.Context , base_url string , key string , remote_use
 		if next == nil { return }
 		offset = *next
 	}
+	err = errors.New( "the app has too many accounts to look through" )
 	return
 }
